@@ -38,10 +38,14 @@
     "tui.ts",
     "src",
     "dist",
+    "installer",
     "schema.json",
     "README.md",
     "LICENSE",
-    "install.sh"
+    "install.sh",
+    "install-gui.sh",
+    "install-gui.command",
+    "install-gui.cmd"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",

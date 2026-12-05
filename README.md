@@ -23,9 +23,23 @@ The package root export is dual-compatible: V1 uses `server`/`tui`, V2 uses `set
 
 ### Install with one command
 
+**GUI installer (recommended):**
+
 ```sh
 git clone https://github.com/ayzlol/subagents-opencode.git
 cd subagents-opencode
+./install-gui.sh
+```
+
+- macOS: double-click `install-gui.command`
+- Windows: double-click `install-gui.cmd` (needs Git Bash or WSL for `install.sh`)
+- Linux: run `./install-gui.sh` (or double-click it in a file manager that runs shell scripts)
+
+The GUI opens a local page in your browser. It runs only on `127.0.0.1`, uses a one-time token, and streams the real installer output. No `sudo`, no telemetry.
+
+**Terminal:**
+
+```sh
 ./install.sh
 ```
 

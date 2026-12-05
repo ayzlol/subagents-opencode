@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://unpkg.com/opencode-subagents/schema.json",
+  "title": "OpenCode Subagents configuration",
+  "type": "object",
+  "required": ["version", "agents"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "routing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["off", "suggest", "auto"],
+          "default": "suggest",
+          "description": "off disables matching, suggest asks before dispatch, auto dispatches confident matches."
+        },
+        "routerModel": {
+          "oneOf": [{ "$ref": "#/definitions/modelRef" }, { "type": "null" }],
+          "default": null,
+          "description": "Optional model used only to break close routing ties."
+        },
+        "maxParallel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "default": 2
+        },
+        "keepSessions": {
+          "type": "boolean",
+          "default": true,
+          "description": "Compatibility flag. When sessionReuse is omitted, keepSessions=false derives sessionReuse=off."
+        },
+        "sessionReuse": {
+          "type": "string",
+          "enum": ["off", "per-agent"],
+          "default": "per-agent",
+          "description": "Reuse child sessions per agent scope to avoid session pile-up. \"off\" creates a new session per run."
+        },
+        "management": {
+          "type": "string",
+          "enum": ["off", "manager", "cowork", "split"],
+          "default": "manager",
+          "description": "How the primary assistant works with the subagents. manager: plan, delegate, verify. cowork: work alongside the team. split: one independent subtask per agent. off: no team policy."
+        }
+      }
+    },
+    "agents": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/subagent" }
+    }
+  },
+  "definitions": {
+    "modelRef": {
+      "type": "object",
+      "required": ["providerID", "modelID"],
+      "additionalProperties": false,
+      "properties": {
+        "providerID": { "type": "string", "minLength": 1 },
+        "modelID": { "type": "string", "minLength": 1 },
+        "variant": { "type": ["string", "null"] }
+      }
+    },
+    "subagent": {
+      "type": "object",
+      "required": ["id", "name", "role", "enabled", "model", "instructions", "keywords"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:[-_][a-z0-9]+)*$"
+        },
+        "name": { "type": "string", "minLength": 1 },
+        "role": {
+          "type": "string",
+          "enum": ["research", "debug", "code-review", "testing", "custom"]
+        },
+        "description": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "model": {
+          "oneOf": [{ "$ref": "#/definitions/modelRef" }, { "type": "null" }]
+        },
+        "instructions": { "type": "string" },
+        "keywords": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      }
+    }
+  }
+}

@@ -1,0 +1,630 @@
+import { agentIDFor, type ModelRef, type RunRecord, type RunState, type SubagentConfig, type SubagentsConfig } from "../config/types.js";
+import { extractSummary } from "./summary.js";
+
+export interface RunnerHost {
+  subscribeEvents?: (options: {
+    types: string[];
+    signal: AbortSignal;
+  }) => AsyncIterable<{ type: string; data?: Record<string, unknown> }> | Promise<AsyncIterable<{ type: string; data?: Record<string, unknown> }>>;
+  createSession: (input: {
+    parentID?: string;
+    title?: string;
+    agent?: string;
+    model?: { providerID: string; id: string; variant?: string };
+  }) => Promise<{ id: string }>;
+  getSession: (input: { sessionID: string }) => Promise<{ outcome?: string } | undefined>;
+  promptSession: (input: { sessionID: string; text: string }) => Promise<void>;
+  waitSession: (input: { sessionID: string }) => Promise<void>;
+  contextSession: (input: { sessionID: string }) => Promise<unknown>;
+  interruptSession: (input: { sessionID: string }) => Promise<void>;
+  removeSession: (input: { sessionID: string }) => Promise<void>;
+}
+
+interface RunnerOptions {
+  host: RunnerHost;
+  getConfig: () => SubagentsConfig;
+  onRunsChanged: (runs: RunRecord[]) => void | Promise<void>;
+  onNotice: (notice: { title: string; message: string; variant: string }) => void | Promise<void>;
+}
+
+interface StartInput {
+  task: string;
+  agentIDs: string[];
+  parentSessionID?: string;
+  /** Per-agent overrides for the shared task, keyed by agent config id. */
+  tasks?: Record<string, string>;
+}
+
+interface InternalRun {
+  record: RunRecord;
+  agent: SubagentConfig;
+  settlePromise: Promise<void>;
+  resolveSettled: () => void;
+  cleaned: boolean;
+}
+
+const TERMINAL: ReadonlySet<RunState> = new Set(["completed", "failed", "cancelled"]);
+
+function toSdkModel(model: ModelRef | null): { providerID: string; id: string; variant?: string } | undefined {
+  if (!model) return undefined;
+  return {
+    providerID: model.providerID,
+    id: model.modelID,
+    ...(model.variant ? { variant: model.variant } : {}),
+  };
+}
+
+function isTerminal(state: RunState): boolean {
+  return TERMINAL.has(state);
+}
+
+function errorFromEvent(value: unknown, depth = 0): string | undefined {
+  if (typeof value === "string" && value.trim().length > 0) return value.trim();
+  if (depth > 3 || typeof value !== "object" || value === null) return undefined;
+  const record = value as Record<string, unknown>;
+  for (const key of ["message", "reason", "title", "error", "data"]) {
+    const nested = record[key];
+    if (typeof nested === "string" && nested.trim().length > 0) return nested.trim();
+    const found = errorFromEvent(nested, depth + 1);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function classifyFailure(message: string | undefined): "rate_limit" | "model_unavailable" | "model_not_found" | "other" | undefined {
+  if (!message) return undefined;
+  const m = message.toLowerCase();
+  if (m.includes("rate limit") || m.includes("usage limit") || m.includes("quota") || m.includes("too many requests") || m.includes("429")) return "rate_limit";
+  if (m.includes("model not found") || m.includes("provider model not found") || m.includes("not found") && m.includes("model")) return "model_not_found";
+  if (m.includes("model unavailable") || m.includes("no longer available") || m.includes("unavailable") || m.includes("404")) return "model_unavailable";
+  return "other";
+}
+
+function titleFor(agentName: string, task: string): string {
+  const slice = task.replace(/\s+/g, " ").trim().slice(0, 80);
+  return `[subagent] ${agentName}: ${slice}`;
+}
+
+export class Runner {
+  private readonly host: RunnerHost;
+  private readonly getConfig: () => SubagentsConfig;
+  private readonly onRunsChanged: (runs: RunRecord[]) => void | Promise<void>;
+  private readonly onNotice: (notice: { title: string; message: string; variant: string }) => void | Promise<void>;
+  private readonly runs = new Map<string, InternalRun>();
+  private readonly queue: string[] = [];
+  private readonly reuseSessions = new Map<string, { sessionID: string; modelKey: string }>();
+  private readonly abort = new AbortController();
+  private pumpScheduled = false;
+  private disposed = false;
+  private counter = 0;
+
+  constructor(options: RunnerOptions) {
+    this.host = options.host;
+    this.getConfig = options.getConfig;
+    this.onRunsChanged = options.onRunsChanged;
+    this.onNotice = options.onNotice;
+    this.startSubscription();
+  }
+
+  start(input: StartInput): RunRecord[] {
+    if (this.disposed) return [];
+    const config = this.getConfig();
+    const created: RunRecord[] = [];
+    const groupID = input.agentIDs.length > 1 ? `grp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}` : undefined;
+
+    for (const agentID of input.agentIDs) {
+      const agent = config.agents.find((entry) => entry.id === agentID);
+      if (!agent || !agent.enabled) continue;
+
+      const runID = `run_${Date.now().toString(36)}_${++this.counter}`;
+      const record: RunRecord = {
+        runID,
+        ...(groupID ? { groupID } : {}),
+        agentID: agent.id,
+        agentName: agent.name,
+        model: agent.model ?? null,
+        task: input.tasks?.[agent.id]?.trim() || input.task,
+        state: "queued",
+        ...(input.parentSessionID ? { parentSessionID: input.parentSessionID } : {}),
+        queuedAt: Date.now(),
+      };
+
+      let resolveSettled: () => void = () => undefined;
+      const settlePromise = new Promise<void>((resolve) => {
+        resolveSettled = resolve;
+      });
+
+      this.runs.set(runID, { record, agent, settlePromise, resolveSettled, cleaned: false });
+      this.queue.push(runID);
+      created.push({ ...record });
+    }
+
+    if (created.length > 0) {
+      void this.emitRunsChanged();
+      this.schedulePump();
+    }
+
+    return created;
+  }
+
+  list(parentSessionID?: string): RunRecord[] {
+    const records = [...this.runs.values()].map((entry) => ({ ...entry.record }));
+    records.sort((a, b) => a.queuedAt - b.queuedAt);
+    if (!parentSessionID) return records;
+    return records.filter((record) => record.parentSessionID === parentSessionID);
+  }
+
+  async cancel(runID: string): Promise<RunRecord | undefined> {
+    const entry = this.runs.get(runID);
+    if (!entry) return undefined;
+    const record = entry.record;
+
+    if (record.state === "queued") {
+      this.removeFromQueue(runID);
+      this.setState(entry, "cancelled", { endedAt: Date.now() });
+      return { ...record };
+    }
+
+    if (record.state === "running") {
+      this.setState(entry, "cancelled", { endedAt: Date.now() });
+      if (record.sessionID) {
+        const sid = record.sessionID;
+        if (this.isReuseEnabled()) {
+          this.evictReuse(this.reuseScope(record), sid);
+        }
+        try {
+          await this.host.interruptSession({ sessionID: sid });
+        } catch {
+          // Best effort; terminal state is already recorded.
+        }
+        if (this.isReuseEnabled()) {
+          await this.safeRemoveSession(sid);
+        }
+      }
+      return { ...record };
+    }
+
+    return { ...record };
+  }
+
+  clear(): RunRecord[] {
+    const removed: RunRecord[] = [];
+    for (const [runID, entry] of this.runs) {
+      if (!isTerminal(entry.record.state)) continue;
+      removed.push({ ...entry.record });
+      this.runs.delete(runID);
+    }
+    if (removed.length > 0) void this.emitRunsChanged();
+    return removed;
+  }
+
+  async waitAll(runIDs: string[]): Promise<void> {
+    const waits = runIDs
+      .map((runID) => this.runs.get(runID))
+      .filter((entry): entry is InternalRun => entry !== undefined)
+      .map((entry) => entry.settlePromise);
+    await Promise.all(waits);
+  }
+
+  kick(): void {
+    this.schedulePump();
+  }
+
+  async dispose(): Promise<void> {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.abort.abort();
+    for (const entry of this.runs.values()) {
+      if (entry.record.state !== "running" || !entry.record.sessionID) continue;
+      if (this.isReuseEnabled()) {
+        this.evictReuse(this.reuseScope(entry.record), entry.record.sessionID);
+      }
+      void this.host.interruptSession({ sessionID: entry.record.sessionID }).catch(() => undefined);
+    }
+    this.reuseSessions.clear();
+  }
+
+  private schedulePump(): void {
+    if (this.pumpScheduled || this.disposed) return;
+    this.pumpScheduled = true;
+    queueMicrotask(() => {
+      this.pumpScheduled = false;
+      void this.pump();
+    });
+  }
+
+  private runningCount(): number {
+    let count = 0;
+    for (const entry of this.runs.values()) {
+      if (entry.record.state === "running") count += 1;
+    }
+    return count;
+  }
+
+  private async pump(): Promise<void> {
+    if (this.disposed) return;
+    const maxParallel = Math.max(1, this.getConfig().routing.maxParallel || 1);
+    const reuseEnabled = this.isReuseEnabled();
+
+    for (let i = 0; i < this.queue.length && !this.disposed && this.runningCount() < maxParallel; ) {
+      const runID = this.queue[i];
+      if (!runID) {
+        this.queue.splice(i, 1);
+        continue;
+      }
+      const entry = this.runs.get(runID);
+      if (!entry || entry.record.state !== "queued") {
+        this.queue.splice(i, 1);
+        continue;
+      }
+      if (reuseEnabled && this.busyScope(this.reuseScope(entry.record))) {
+        i += 1;
+        continue;
+      }
+      this.queue.splice(i, 1);
+      this.setState(entry, "running", { startedAt: Date.now() });
+      void this.executeRun(entry);
+    }
+  }
+
+  private async executeRun(entry: InternalRun): Promise<void> {
+    const { record, agent } = entry;
+    let reused = false;
+    let createdForRun = false;
+    try {
+      const config = this.getConfig();
+      const liveAgent = config.agents.find((candidate) => candidate.id === agent.id) ?? agent;
+      if (!liveAgent.enabled) {
+        this.setState(entry, "failed", { error: "Subagent is disabled.", endedAt: Date.now() });
+        return;
+      }
+
+      const reuseEnabled = config.routing.sessionReuse === "per-agent";
+      const scope = this.reuseScope(record);
+      const key = this.modelKey(record.model ?? null);
+      let sessionID: string | undefined;
+
+      if (reuseEnabled) {
+        const existing = this.reuseSessions.get(scope);
+        if (existing) {
+          if (existing.modelKey !== key) {
+            this.evictReuse(scope, existing.sessionID);
+            await this.safeRemoveSession(existing.sessionID);
+          } else if (this.busyScope(scope, record.runID)) {
+            // Defensive: another run owns this scope; do not evict or reuse its session.
+            sessionID = undefined;
+          } else {
+            sessionID = existing.sessionID;
+            reused = true;
+          }
+        }
+      }
+
+      const ensureSession = async (): Promise<string> => {
+        const session = await this.host.createSession({
+          ...(record.parentSessionID ? { parentID: record.parentSessionID } : {}),
+          title: titleFor(record.agentName, record.task),
+          agent: agentIDFor(record.agentID),
+          ...(record.model ? { model: toSdkModel(record.model) } : {}),
+        });
+        sessionID = session.id;
+        createdForRun = true;
+        reused = false;
+        if (reuseEnabled && !this.busyScope(scope, record.runID)) {
+          this.reuseSessions.set(scope, { sessionID: session.id, modelKey: key });
+        }
+        return session.id;
+      };
+
+      if (!sessionID) await ensureSession();
+
+      record.sessionID = sessionID;
+      if (record.state === "cancelled") {
+        if (reuseEnabled) this.evictReuse(scope, sessionID);
+        if (sessionID && (!reuseEnabled || createdForRun)) await this.safeRemoveSession(sessionID);
+        return;
+      }
+
+      const promptOnce = async () => {
+        const siblings = Array.from(this.runs.values())
+          .map((e) => e.record)
+          .filter((r) => r.groupID && record.groupID && r.groupID === record.groupID && r.runID !== record.runID)
+          .map((r) => `${r.agentName} (${r.state})`)
+          .slice(0, 12);
+        const team = record.groupID
+          ? `\n\n[Team context]\n- group: ${record.groupID}\n- teammates: ${siblings.join(", ") || "none"}\n- coordination file: .opencode/subagents.team.${record.groupID}.jsonl\n- if you get blocked or make a decision others need, append one JSON line: {"from":"${record.agentName}","kind":"note|blocked|done","message":"..."}\n- check that file for teammate notes when useful.`
+          : "";
+        await this.host.promptSession({ sessionID: sessionID!, text: record.task + team });
+      };
+
+      try {
+        await promptOnce();
+      } catch (err) {
+        if (isTerminal(record.state)) return;
+        if (reuseEnabled && reused) {
+          this.evictReuse(scope, sessionID);
+          await ensureSession();
+          record.sessionID = sessionID;
+          if (isTerminal(record.state)) {
+            this.evictReuse(scope, sessionID);
+            if (sessionID) await this.safeRemoveSession(sessionID);
+            return;
+          }
+          await promptOnce();
+        } else {
+          throw err;
+        }
+      }
+
+      if (isTerminal(record.state)) return;
+      await this.host.waitSession({ sessionID: sessionID! }).catch(() => undefined);
+      if (isTerminal(record.state)) return;
+
+      const info = await this.host.getSession({ sessionID: sessionID! }).catch(() => undefined) as any;
+      if (info?.outcome === "failed") {
+        if (reuseEnabled) {
+          this.evictReuse(scope, sessionID);
+          if (sessionID) await this.safeRemoveSession(sessionID);
+        }
+        const detail = errorFromEvent(info?.error) ?? errorFromEvent(info) ?? "Subagent run failed.";
+        await this.finalizeFromContext(entry, "failed", detail);
+        return;
+      }
+      if (info?.outcome === "interrupted") {
+        if (reuseEnabled) {
+          this.evictReuse(scope, sessionID);
+          if (sessionID) await this.safeRemoveSession(sessionID);
+        }
+        const detail = errorFromEvent(info?.error) ?? "Subagent run was interrupted.";
+        await this.finalizeFromContext(entry, "failed", detail);
+        return;
+      }
+
+      await this.finalizeFromContext(entry, "completed");
+    } catch (error) {
+      if (isTerminal(record.state)) return;
+      if (this.isReuseEnabled() && record.sessionID) {
+        const sid = record.sessionID;
+        this.evictReuse(this.reuseScope(record), sid);
+        await this.safeRemoveSession(sid);
+      }
+      const err = errorFromEvent(error) ?? "Subagent run failed.";
+      this.setState(entry, "failed", { error: err, failureKind: classifyFailure(err), endedAt: Date.now() });
+    } finally {
+      if (isTerminal(record.state)) {
+        await this.afterTerminal(entry);
+      }
+      this.schedulePump();
+    }
+  }
+
+  private async finalizeFromContext(entry: InternalRun, state: "completed" | "failed", error?: string): Promise<void> {
+    if (isTerminal(entry.record.state)) return;
+
+    let summary: string | undefined;
+    if (entry.record.sessionID) {
+      try {
+        const context = await this.host.contextSession({ sessionID: entry.record.sessionID });
+        const extracted = extractSummary(context);
+        if (extracted.length > 0) summary = extracted;
+      } catch {
+        // Summary is best effort.
+      }
+    }
+
+    const failureKind = state === "failed" ? classifyFailure(error ?? summary) : undefined;
+    this.setState(entry, state, {
+      ...(summary ? { summary } : {}),
+      ...(error ? { error } : {}),
+      ...(failureKind ? { failureKind } : {}),
+      endedAt: Date.now(),
+    });
+  }
+
+  private reuseScope(record: RunRecord): string {
+    return `${record.parentSessionID ?? ""}::${record.agentID}`;
+  }
+
+  private modelKey(model: ModelRef | null): string {
+    if (!model) return "default";
+    return `${model.providerID}/${model.modelID}#${model.variant ?? ""}`;
+  }
+
+  private isReuseEnabled(): boolean {
+    return this.getConfig().routing.sessionReuse === "per-agent";
+  }
+
+  private busyScope(scope: string, excludeRunID?: string): boolean {
+    for (const entry of this.runs.values()) {
+      if (entry.record.runID === excludeRunID) continue;
+      if (entry.record.state !== "running") continue;
+      if (this.reuseScope(entry.record) === scope) return true;
+    }
+    return false;
+  }
+
+  private evictReuse(scope: string, sessionID?: string): void {
+    const existing = this.reuseSessions.get(scope);
+    if (!existing) return;
+    if (sessionID && existing.sessionID !== sessionID) return;
+    this.reuseSessions.delete(scope);
+  }
+
+  private startSubscription(): void {
+    if (!this.host.subscribeEvents) return;
+    let stream: AsyncIterable<{ type: string; data?: Record<string, unknown> }>;
+    try {
+      const raw = this.host.subscribeEvents({
+        types: [
+          "session.execution.started",
+          "session.execution.succeeded",
+          "session.execution.failed",
+          "session.execution.interrupted",
+        ],
+        signal: this.abort.signal,
+      });
+      stream = raw as AsyncIterable<{ type: string; data?: Record<string, unknown> }>;
+      if (typeof (raw as any)?.then === "function") {
+        void (async () => {
+          try {
+            const resolved = await (raw as Promise<AsyncIterable<{ type: string; data?: Record<string, unknown> }>>);
+            for await (const event of resolved) {
+              if (this.abort.signal.aborted || this.disposed) return;
+              await this.handleEvent(event);
+            }
+          } catch {
+            if (!this.abort.signal.aborted && !this.disposed) {
+              void this.onNotice({ title: "Subagent event stream stopped", message: "The subagent run event subscription ended unexpectedly.", variant: "warning" });
+            }
+          }
+        })();
+        return;
+      }
+    } catch {
+      void this.onNotice({
+        title: "Subagent event stream unavailable",
+        message: "Live subagent run events could not be subscribed to. Run completion still uses session waits.",
+        variant: "warning",
+      });
+      return;
+    }
+
+    void (async () => {
+      try {
+        for await (const event of stream) {
+          if (this.abort.signal.aborted || this.disposed) return;
+          await this.handleEvent(event);
+        }
+      } catch {
+        if (!this.abort.signal.aborted && !this.disposed) {
+          void this.onNotice({
+            title: "Subagent event stream stopped",
+            message: "The subagent run event subscription ended unexpectedly.",
+            variant: "warning",
+          });
+        }
+      }
+    })();
+  }
+
+  private async handleEvent(event: { type: string; data?: Record<string, unknown> }): Promise<void> {
+    try {
+      const sessionID = typeof event.data?.sessionID === "string" ? event.data.sessionID : undefined;
+      if (!sessionID) return;
+      const entry = this.findBySessionID(sessionID);
+      if (!entry) return;
+
+      if (event.type === "session.execution.started") {
+        if (entry.record.state === "queued") {
+          this.setState(entry, "running", { startedAt: Date.now() });
+        }
+        return;
+      }
+
+      if (event.type === "session.execution.succeeded") {
+        await this.finalizeFromContext(entry, "completed");
+        await this.afterTerminal(entry);
+        return;
+      }
+
+      if (event.type === "session.execution.failed") {
+        const message = errorFromEvent(event.data?.error) ?? "Subagent run failed.";
+        await this.finalizeFromContext(entry, "failed", message);
+        await this.afterTerminal(entry);
+        return;
+      }
+
+      if (event.type === "session.execution.interrupted") {
+        if (entry.record.state === "cancelled") {
+          await this.afterTerminal(entry);
+          return;
+        }
+        await this.finalizeFromContext(entry, "failed", "Subagent run was interrupted.");
+        await this.afterTerminal(entry);
+      }
+    } catch {
+      // Ignore malformed events; never crash the plugin.
+    }
+  }
+
+  private findBySessionID(sessionID: string): InternalRun | undefined {
+    let queued: InternalRun | undefined;
+    for (const entry of this.runs.values()) {
+      if (entry.record.sessionID !== sessionID) continue;
+      if (entry.record.state === "running") return entry;
+      if (entry.record.state === "queued" && !queued) queued = entry;
+    }
+    return queued;
+  }
+
+  private setState(entry: InternalRun, state: RunState, patch: Partial<RunRecord> = {}): void {
+    const record = entry.record;
+    if (isTerminal(record.state)) return;
+
+    record.state = state;
+    if (patch.sessionID !== undefined) record.sessionID = patch.sessionID;
+    if (patch.summary !== undefined) record.summary = patch.summary;
+    if (patch.error !== undefined) record.error = patch.error;
+    if (patch.failureKind !== undefined) record.failureKind = patch.failureKind;
+    if (patch.startedAt !== undefined) record.startedAt = patch.startedAt;
+    if (patch.endedAt !== undefined) record.endedAt = patch.endedAt;
+
+    if (isTerminal(state)) {
+      this.removeFromQueue(record.runID);
+      entry.resolveSettled();
+      if (state === "failed") {
+        void this.onNotice({
+          title: "Subagent run failed",
+          message: `${record.agentName}: ${record.error ?? "Unknown error."}`,
+          variant: "error",
+        });
+      }
+    }
+
+    void this.emitRunsChanged();
+  }
+
+  private async afterTerminal(entry: InternalRun): Promise<void> {
+    if (!isTerminal(entry.record.state)) return;
+    entry.resolveSettled();
+    if (entry.cleaned) return;
+    entry.cleaned = true;
+    const config = this.getConfig();
+    const reuseEnabled = config.routing.sessionReuse === "per-agent";
+    if (reuseEnabled) {
+      // Keep only the active reuse target; remove orphaned/dirty sessions.
+      const sid = entry.record.sessionID;
+      if (sid) {
+        const mapped = this.reuseSessions.get(this.reuseScope(entry.record));
+        if (!mapped || mapped.sessionID !== sid) {
+          await this.safeRemoveSession(sid);
+        }
+      }
+      return;
+    }
+    if (!config.routing.keepSessions && entry.record.sessionID) {
+      await this.safeRemoveSession(entry.record.sessionID);
+    }
+  }
+
+  private async safeRemoveSession(sessionID: string): Promise<void> {
+    try {
+      await this.host.removeSession({ sessionID });
+    } catch {
+      // Best effort cleanup.
+    }
+  }
+
+  private removeFromQueue(runID: string): void {
+    const index = this.queue.indexOf(runID);
+    if (index >= 0) this.queue.splice(index, 1);
+  }
+
+  private async emitRunsChanged(): Promise<void> {
+    try {
+      await this.onRunsChanged(this.list());
+    } catch {
+      // Never let notification failures affect run execution.
+    }
+  }
+}

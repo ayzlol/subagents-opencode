@@ -338,6 +338,38 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
     }
   }
 
+  const openRunSession = (run: Any) => {
+    const sessionID = run.sessionID ? String(run.sessionID) : ""
+    if (!sessionID) return
+    try {
+      const tabs = (ctx as any).tabs
+      if (!tabs?.open) throw new Error("Session tabs are unavailable in this host.")
+      const listed: Any[] = (ctx as any).sessions?.list?.() ?? []
+      const match = listed.find((entry: Any) => entry?.id === sessionID)
+      let serverID: string | undefined =
+        typeof match?.server === "string" ? match.server : match?.server?.id
+      if (!serverID) {
+        const servers = (ctx as any).servers
+        const ids: string[] = servers?.list?.() ?? []
+        for (const id of ids) {
+          if (servers?.get?.(id)?.builtin) {
+            serverID = id
+            break
+          }
+        }
+        serverID ??= ids[0]
+      }
+      if (!serverID) {
+        toast("Could not open session", "No server is available for this session.", "error")
+        return
+      }
+      tabs.open({ server: serverID, id: sessionID }, { focus: true })
+      props.dialog.close()
+    } catch (cause) {
+      toast("Could not open session", message(cause), "error")
+    }
+  }
+
   const cancel = async (run: Any) => {
     try {
       const result = await rpc().runCancel({ runID: run.runID })
@@ -438,7 +470,11 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
             <div style={{ "margin-top": "8px" }}>
               <For each={runs().filter((run: Any) => run.state === "running" || run.state === "queued")}>
                 {(run: Any) => (
-                  <div style={{ display: "flex", gap: "10px", "align-items": "flex-start", padding: "7px 0", "border-top": "1px solid rgba(128,128,128,0.16)" }}>
+                  <div
+                    title={run.sessionID ? `Open session ${run.sessionID}` : undefined}
+                    onClick={() => openRunSession(run)}
+                    style={{ display: "flex", gap: "10px", "align-items": "flex-start", padding: "7px 0", "border-top": "1px solid rgba(128,128,128,0.16)", cursor: run.sessionID ? "pointer" : "default" }}
+                  >
                     <span style={{ width: "8px", height: "8px", "border-radius": "50%", "margin-top": "5px", "flex": "none", background: run.state === "running" ? "var(--accent, #888)" : "rgba(128,128,128,0.55)" }} />
                     <div style={{ flex: 1, "min-width": 0 }}>
                       <div style={{ display: "flex", gap: "8px", "align-items": "center", "flex-wrap": "wrap" }}>
@@ -457,9 +493,14 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
                         </div>
                       </Show>
                     </div>
-                    <Show when={run.state === "queued" || run.state === "running"}>
-                      <ctx.ui.Button size="small" variant="danger" onClick={() => void cancel(run)}>Cancel</ctx.ui.Button>
-                    </Show>
+                    <div style={{ display: "flex", "flex-direction": "column", gap: "6px" }}>
+                      <Show when={run.sessionID}>
+                        <ctx.ui.Button size="small" variant="contrast" onClick={() => openRunSession(run)}>Open</ctx.ui.Button>
+                      </Show>
+                      <Show when={run.state === "queued" || run.state === "running"}>
+                        <ctx.ui.Button size="small" variant="danger" onClick={(e: any) => { e?.stopPropagation?.(); void cancel(run) }}>Cancel</ctx.ui.Button>
+                      </Show>
+                    </div>
                   </div>
                 )}
               </For>
@@ -642,7 +683,11 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
             <div style={{ "margin-top": "10px" }}>
               <For each={runs().slice(-12).reverse()}>
                 {(run) => (
-                  <div style={rowStyle}>
+                  <div
+                    style={{ ...rowStyle, cursor: run.sessionID ? "pointer" : "default" }}
+                    title={run.sessionID ? `Open session ${run.sessionID}` : undefined}
+                    onClick={() => openRunSession(run)}
+                  >
                     <div style={{ flex: 1, "min-width": 0 }}>
                       <div style={{ display: "flex", gap: "8px", "align-items": "center", "flex-wrap": "wrap" }}>
                         <strong style={{ "font-size": "13px" }}>{run.agentName}</strong>
@@ -679,13 +724,18 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
                         </div>
                       </Show>
                     </div>
-                    <Show when={run.state === "queued" || run.state === "running"}>
-                      <div style={{ "padding-top": "2px" }}>
-                        <ctx.ui.Button size="small" variant="danger" onClick={() => void cancel(run)}>
+                    <div style={{ "padding-top": "2px", display: "flex", "flex-direction": "column", gap: "6px" }}>
+                      <Show when={run.sessionID}>
+                        <ctx.ui.Button size="small" variant="contrast" onClick={() => openRunSession(run)}>
+                          Open
+                        </ctx.ui.Button>
+                      </Show>
+                      <Show when={run.state === "queued" || run.state === "running"}>
+                        <ctx.ui.Button size="small" variant="danger" onClick={(e: any) => { e?.stopPropagation?.(); void cancel(run) }}>
                           Cancel
                         </ctx.ui.Button>
-                      </div>
-                    </Show>
+                      </Show>
+                    </div>
                   </div>
                 )}
               </For>

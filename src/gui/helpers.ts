@@ -118,6 +118,7 @@ export function failureLabel(kind: unknown) {
   if (kind === "rate_limit") return "Rate limit / quota"
   if (kind === "model_unavailable") return "Model unavailable"
   if (kind === "model_not_found") return "Model not found"
+  if (kind === "timeout") return "Timed out"
   return ""
 }
 

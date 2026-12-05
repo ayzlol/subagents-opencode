@@ -127,3 +127,83 @@ test("cancel settles waiters only after cleanup and frees the scope for a fresh 
   assert.equal(runner.list().find((r) => r.runID === second.runID).state, "completed");
   await runner.dispose();
 });
+
+test("run timeout interrupts a hung session and fails with kind timeout", async () => {
+  const fake = makeHost();
+  const runner = makeRunner(makeConfig([makeAgent("coder")], { runTimeoutMs: 50 }), fake);
+  const [run] = runner.start({ task: "hang", agentIDs: ["coder"], parentSessionID: "ses_parent" });
+  let record;
+  for (let i = 0; i < 30; i += 1) {
+    await tick(30);
+    record = runner.list().find((r) => r.runID === run.runID);
+    if (record.state === "failed") break;
+  }
+  assert.equal(record.state, "failed");
+  assert.equal(record.failureKind, "timeout");
+  assert.match(record.error, /Timed out/);
+  await runner.dispose();
+});
+
+test("transient failure retries once when retryTransient is enabled", async () => {
+  const fake = makeHost({ failPromptTimes: 1, failureMessage: "429 rate limit quota exceeded" });
+  const runner = makeRunner(makeConfig([makeAgent("coder")], { retryTransient: true }), fake);
+  const [run] = runner.start({ task: "flaky", agentIDs: ["coder"], parentSessionID: "ses_parent" });
+  const waiting = runner.waitAll([run.runID]);
+
+  // Wait for the retry run to appear, then release its prompt gate.
+  let retry;
+  for (let i = 0; i < 80; i += 1) {
+    await tick(100);
+    retry = runner.list().find((r) => r.retryOf === run.runID);
+    if (retry) break;
+  }
+  assert.ok(retry, "retry run should be scheduled after transient failure");
+  assert.equal(retry.attempt, 2);
+  fake.releaseAll();
+  await waiting;
+  const listed = runner.list();
+  assert.equal(listed.find((r) => r.runID === run.runID).state, "failed");
+  assert.equal(listed.find((r) => r.runID === retry.runID).state, "completed");
+  await runner.dispose();
+});
+
+test("event subscription reconnects after the stream ends", async () => {
+  const fake = makeHost();
+  let calls = 0;
+  fake.host.subscribeEvents = () => {
+    calls += 1;
+    if (calls === 1) {
+      return (async function* () {})();
+    }
+    return (async function* () {
+      await new Promise(() => {});
+    })();
+  };
+  const runner = makeRunner(makeConfig([makeAgent("coder")]), fake);
+  for (let i = 0; i < 30 && calls < 2; i += 1) await tick(50);
+  assert.ok(calls >= 2, `expected reconnect, subscribe call count=${calls}`);
+  await runner.dispose();
+});
+
+test("actual model is captured from session context when inheriting", async () => {
+  const fake = makeHost({
+    contextValue: {
+      messages: [
+        {
+          type: "assistant",
+          model: { providerID: "opencode", id: "ctx-model", variant: "high" },
+          content: [{ type: "text", text: "hi" }],
+        },
+      ],
+    },
+  });
+  const runner = makeRunner(makeConfig([makeAgent("coder", { model: null })]), fake);
+  const [run] = runner.start({ task: "hello", agentIDs: ["coder"], parentSessionID: "ses_parent" });
+  await tick();
+  fake.releaseAll();
+  await runner.waitAll([run.runID]);
+  const record = runner.list().find((r) => r.runID === run.runID);
+  assert.equal(record.state, "completed");
+  assert.deepEqual(record.actualModel, { providerID: "opencode", modelID: "ctx-model", variant: "high" });
+  await runner.dispose();
+});

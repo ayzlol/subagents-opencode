@@ -1,5 +1,5 @@
 import { agentIDFor, MAX_PARALLEL, toSdkModel, type ModelRef, type RunRecord, type RunState, type SubagentConfig, type SubagentsConfig } from "../config/types.js";
-import { extractSummary } from "./summary.js";
+import { extractModelRef, extractSummary } from "./summary.js";
 
 export interface RunnerHost {
   subscribeEvents?: (options: {
@@ -51,9 +51,14 @@ interface InternalRun {
   dedicatedSession: boolean;
   /** True between cancel() and session cleanup finishing; blocks scope reuse. */
   cleanupPending: boolean;
+  attempt: number;
+  timedOut: boolean;
 }
 
 const MAX_RETAINED_TERMINAL_RUNS = 200;
+const RETRY_DELAY_MS = 5000;
+const MAX_ATTEMPTS = 2;
+const RECONNECT_DELAYS_MS = [100, 500, 2000, 5000, 10000];
 
 const TERMINAL: ReadonlySet<RunState> = new Set(["completed", "failed", "cancelled"]);
 
@@ -116,6 +121,7 @@ export class Runner {
   private pumpScheduled = false;
   private disposed = false;
   private counter = 0;
+  private readonly retryTimers = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(options: RunnerOptions) {
     this.host = options.host;
@@ -153,6 +159,7 @@ export class Runner {
         task: item.task,
         state: "queued",
         phase: "waiting for a slot",
+        attempt: 1,
         ...(input.parentSessionID ? { parentSessionID: input.parentSessionID } : {}),
         queuedAt: Date.now(),
       };
@@ -163,7 +170,7 @@ export class Runner {
       });
 
       const dedicatedSession = (counts.get(agent.id) ?? 0) > 1;
-      this.runs.set(runID, { record, agent, settlePromise, resolveSettled, cleaned: false, dedicatedSession, cleanupPending: false });
+      this.runs.set(runID, { record, agent, settlePromise, resolveSettled, cleaned: false, dedicatedSession, cleanupPending: false, attempt: 1, timedOut: false });
       this.queue.push(runID);
       created.push({ ...record });
     }
@@ -255,6 +262,9 @@ export class Runner {
       void this.host.interruptSession({ sessionID: entry.record.sessionID }).catch(() => undefined);
     }
     this.reuseSessions.clear();
+    for (const timer of this.retryTimers) clearTimeout(timer);
+    this.retryTimers.clear();
+    for (const entry of this.runs.values()) entry.resolveSettled();
   }
 
   private schedulePump(): void {
@@ -304,6 +314,7 @@ export class Runner {
     const { record, agent } = entry;
     let reused = false;
     let createdForRun = false;
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
     try {
       const config = this.getConfig();
       const liveAgent = config.agents.find((candidate) => candidate.id === agent.id) ?? agent;
@@ -315,6 +326,23 @@ export class Runner {
       record.agentName = liveAgent.name;
       record.model = liveAgent.model ? { ...liveAgent.model } : null;
       this.setPhase(entry, "starting session");
+
+      const timeoutMs = config.routing.runTimeoutMs ?? 0;
+      if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
+        timeoutTimer = setTimeout(() => {
+          entry.timedOut = true;
+          if (!isTerminal(record.state)) this.setPhase(entry, "timed out, stopping");
+          const sid = record.sessionID;
+          if (sid) void this.host.interruptSession({ sessionID: sid }).catch(() => undefined);
+        }, timeoutMs);
+      }
+      const failTimedOut = () => {
+        this.setState(entry, "failed", {
+          error: `Timed out after ${Math.round(timeoutMs / 1000)}s.`,
+          failureKind: "timeout",
+          endedAt: Date.now(),
+        });
+      };
 
       const reuseEnabled = config.routing.sessionReuse === "per-agent" && !entry.dedicatedSession;
       const scope = this.reuseScope(record);
@@ -382,6 +410,10 @@ export class Runner {
         await promptOnce();
       } catch (err) {
         if (isTerminal(record.state)) return;
+        if (entry.timedOut) {
+          failTimedOut();
+          return;
+        }
         if (reuseEnabled && reused) {
           this.evictReuse(scope, sessionID);
           await ensureSession();
@@ -398,9 +430,17 @@ export class Runner {
       }
 
       if (isTerminal(record.state)) return;
+      if (entry.timedOut) {
+        failTimedOut();
+        return;
+      }
       this.setPhase(entry, "waiting for reply");
       await this.host.waitSession({ sessionID: sessionID! }).catch(() => undefined);
       if (isTerminal(record.state)) return;
+      if (entry.timedOut) {
+        failTimedOut();
+        return;
+      }
       this.setPhase(entry, "reading result");
 
       const infoRaw = await this.host.getSession({ sessionID: sessionID! }).catch(() => undefined) as any;
@@ -413,7 +453,8 @@ export class Runner {
           if (sessionID) await this.safeRemoveSession(sessionID);
         }
         const detail = errorFromEvent(info?.error) ?? errorFromEvent(info) ?? "Subagent run failed.";
-        await this.finalizeFromContext(entry, "failed", detail);
+        if (entry.timedOut) failTimedOut();
+        else await this.finalizeFromContext(entry, "failed", detail);
         return;
       }
       if (info?.outcome === "interrupted") {
@@ -437,6 +478,7 @@ export class Runner {
       const err = errorFromEvent(error) ?? "Subagent run failed.";
       this.setState(entry, "failed", { error: err, failureKind: classifyFailure(err), endedAt: Date.now() });
     } finally {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
       if (isTerminal(record.state)) {
         await this.afterTerminal(entry);
       }
@@ -453,6 +495,10 @@ export class Runner {
         const context = await this.host.contextSession({ sessionID: entry.record.sessionID });
         const extracted = extractSummary(context);
         if (extracted.length > 0) summary = extracted;
+        if (!entry.record.actualModel) {
+          const contextModel = extractModelRef(context);
+          if (contextModel) entry.record.actualModel = contextModel;
+        }
       } catch {
         // Summary is best effort.
       }
@@ -515,59 +561,45 @@ export class Runner {
 
   private startSubscription(): void {
     if (!this.host.subscribeEvents) return;
-    let stream: AsyncIterable<{ type: string; data?: Record<string, unknown> }>;
-    try {
-      const raw = this.host.subscribeEvents({
-        types: [
-          "session.execution.started",
-          "session.execution.succeeded",
-          "session.execution.failed",
-          "session.execution.interrupted",
-        ],
-        signal: this.abort.signal,
-      });
-      stream = raw as AsyncIterable<{ type: string; data?: Record<string, unknown> }>;
-      if (typeof (raw as any)?.then === "function") {
-        void (async () => {
-          try {
-            const resolved = await (raw as Promise<AsyncIterable<{ type: string; data?: Record<string, unknown> }>>);
-            for await (const event of resolved) {
-              if (this.abort.signal.aborted || this.disposed) return;
-              await this.handleEvent(event);
-            }
-          } catch {
-            if (!this.abort.signal.aborted && !this.disposed) {
-              void this.onNotice({ title: "Subagent event stream stopped", message: "The subagent run event subscription ended unexpectedly.", variant: "warning" });
-            }
-          }
-        })();
-        return;
-      }
-    } catch {
-      void this.onNotice({
-        title: "Subagent event stream unavailable",
-        message: "Live subagent run events could not be subscribed to. Run completion still uses session waits.",
-        variant: "warning",
-      });
-      return;
-    }
+    const subscribe = this.host.subscribeEvents;
+    let failures = 0;
 
-    void (async () => {
-      try {
-        for await (const event of stream) {
-          if (this.abort.signal.aborted || this.disposed) return;
-          await this.handleEvent(event);
+    const loop = async (): Promise<void> => {
+      while (!this.abort.signal.aborted && !this.disposed) {
+        try {
+          const raw = subscribe.call(this.host, {
+            types: [
+              "session.execution.started",
+              "session.execution.succeeded",
+              "session.execution.failed",
+              "session.execution.interrupted",
+            ],
+            signal: this.abort.signal,
+          });
+          const stream = (await raw) as AsyncIterable<{ type: string; data?: Record<string, unknown> }>;
+          for await (const event of stream) {
+            if (this.abort.signal.aborted || this.disposed) return;
+            failures = 0;
+            await this.handleEvent(event);
+          }
+        } catch {
+          // Fall through to reconnect handling below.
         }
-      } catch {
-        if (!this.abort.signal.aborted && !this.disposed) {
+        if (this.abort.signal.aborted || this.disposed) return;
+        failures += 1;
+        if (failures > RECONNECT_DELAYS_MS.length) {
           void this.onNotice({
             title: "Subagent event stream stopped",
-            message: "The subagent run event subscription ended unexpectedly.",
+            message: "Live subagent events disconnected repeatedly. Run completion still uses session waits.",
             variant: "warning",
           });
+          return;
         }
+        await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAYS_MS[failures - 1]));
       }
-    })();
+    };
+
+    void loop();
   }
 
   private async handleEvent(event: { type: string; data?: Record<string, unknown> }): Promise<void> {
@@ -676,8 +708,67 @@ export class Runner {
       }
     } finally {
       entry.cleanupPending = false;
-      entry.resolveSettled();
+      if (this.shouldRetry(entry)) {
+        this.scheduleRetry(entry);
+      } else {
+        entry.resolveSettled();
+      }
     }
+  }
+
+  private shouldRetry(entry: InternalRun): boolean {
+    if (this.disposed) return false;
+    const record = entry.record;
+    if (record.state !== "failed") return false;
+    if (entry.attempt >= MAX_ATTEMPTS) return false;
+    if (!this.getConfig().routing.retryTransient) return false;
+    return record.failureKind === "rate_limit" || record.failureKind === "model_unavailable";
+  }
+
+  private scheduleRetry(entry: InternalRun): void {
+    const previous = entry.record;
+    previous.phase = "retrying after transient failure";
+    void this.emitRunsChanged();
+
+    const retryRunID = `run_${Date.now().toString(36)}_${++this.counter}`;
+    const record: RunRecord = {
+      runID: retryRunID,
+      ...(previous.groupID ? { groupID: previous.groupID } : {}),
+      agentID: previous.agentID,
+      agentName: previous.agentName,
+      model: previous.model ? { ...previous.model } : null,
+      task: previous.task,
+      state: "queued",
+      phase: "waiting for a slot",
+      attempt: entry.attempt + 1,
+      retryOf: previous.runID,
+      ...(previous.parentSessionID ? { parentSessionID: previous.parentSessionID } : {}),
+      queuedAt: Date.now(),
+    };
+    const retryEntry: InternalRun = {
+      record,
+      agent: entry.agent,
+      settlePromise: entry.settlePromise,
+      resolveSettled: entry.resolveSettled,
+      cleaned: false,
+      dedicatedSession: entry.dedicatedSession,
+      cleanupPending: false,
+      attempt: entry.attempt + 1,
+      timedOut: false,
+    };
+
+    const timer = setTimeout(() => {
+      this.retryTimers.delete(timer);
+      if (this.disposed) {
+        entry.resolveSettled();
+        return;
+      }
+      this.runs.set(retryRunID, retryEntry);
+      this.queue.push(retryRunID);
+      void this.emitRunsChanged();
+      this.schedulePump();
+    }, RETRY_DELAY_MS);
+    this.retryTimers.add(timer);
   }
 
   private async safeRemoveSession(sessionID: string): Promise<void> {

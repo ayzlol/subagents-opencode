@@ -209,7 +209,19 @@ export async function executeRunRequest(
     signal?.removeEventListener?.("abort", onAbort);
   }
 
-  const finalRuns = runner.list().filter((run) => runIDs.includes(run.runID));
+  const allRuns = runner.list();
+  const wanted = new Set<string>(runIDs);
+  for (let depth = 0; depth < 3; depth += 1) {
+    let grew = false;
+    for (const run of allRuns) {
+      if (run.retryOf && wanted.has(run.retryOf) && !wanted.has(run.runID)) {
+        wanted.add(run.runID);
+        grew = true;
+      }
+    }
+    if (!grew) break;
+  }
+  const finalRuns = allRuns.filter((run) => wanted.has(run.runID));
   if (aborted) return `Subagent run cancelled.\n\n${formatRunReport(finalRuns)}`;
   return formatRunReport(finalRuns);
 }

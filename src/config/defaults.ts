@@ -55,6 +55,8 @@ export function createEmptyConfig(): SubagentsConfig {
       keepSessions: true,
       sessionReuse: "per-agent",
       management: "manager",
+      runTimeoutMs: 1800000,
+      retryTransient: false,
     },
     agents: [],
   };

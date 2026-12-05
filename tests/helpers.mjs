@@ -15,7 +15,7 @@ export function makeAgent(id, overrides = {}) {
     role: overrides.role ?? "custom",
     description: overrides.description ?? "",
     enabled: overrides.enabled ?? true,
-    model: overrides.model ?? { providerID: "opencode", modelID: `model-${id}` },
+    model: "model" in overrides ? overrides.model : { providerID: "opencode", modelID: `model-${id}` },
     instructions: overrides.instructions ?? "",
     keywords: overrides.keywords ?? [],
     capabilities: overrides.capabilities ?? { deniedSkills: [], deniedMcp: [], deniedPlugins: [] },
@@ -46,11 +46,14 @@ export const tick = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms
  * Fake runner host. promptSession stays pending until releaseAll() (or
  * interruptSession rejects it), so tests can observe queued/running states.
  */
-export function makeHost() {
+export function makeHost(options = {}) {
   let sequence = 0;
   const pending = new Map();
   const created = [];
   const removed = [];
+  let failPromptTimes = options.failPromptTimes ?? 0;
+  const failureMessage = options.failureMessage ?? "429 rate limit quota exceeded";
+  const contextValue = options.contextValue ?? {};
 
   const host = {
     createSession: async (input) => {
@@ -59,12 +62,17 @@ export function makeHost() {
       return { id, model: input.model };
     },
     getSession: async () => ({}),
-    promptSession: (input) =>
-      new Promise((resolve, reject) => {
+    promptSession: (input) => {
+      if (failPromptTimes > 0) {
+        failPromptTimes -= 1;
+        return Promise.reject(new Error(failureMessage));
+      }
+      return new Promise((resolve, reject) => {
         pending.set(input.sessionID, { resolve, reject });
-      }),
+      });
+    },
     waitSession: async () => {},
-    contextSession: async () => ({}),
+    contextSession: async () => contextValue,
     interruptSession: async ({ sessionID }) => {
       const entry = pending.get(sessionID);
       if (entry) {

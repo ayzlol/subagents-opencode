@@ -187,6 +187,21 @@ function normalizeRouting(value: unknown, errors: string[]): RoutingConfig {
     errors.push('routing.management: must be "off", "manager", "cowork", or "split".');
   }
 
+  const runTimeoutMs = value.runTimeoutMs ?? defaults.runTimeoutMs;
+  if (
+    typeof runTimeoutMs !== "number" ||
+    !Number.isInteger(runTimeoutMs) ||
+    runTimeoutMs < 0 ||
+    (runTimeoutMs > 0 && runTimeoutMs < 30000) ||
+    runTimeoutMs > 7200000
+  ) {
+    errors.push("routing.runTimeoutMs: must be 0 (off) or an integer between 30000 and 7200000.");
+  }
+
+  if (value.retryTransient !== undefined && typeof value.retryTransient !== "boolean") {
+    errors.push("routing.retryTransient: must be a boolean.");
+  }
+
   const keepSessions = typeof value.keepSessions === "boolean" ? value.keepSessions : defaults.keepSessions;
   // Backward compat: if sessionReuse missing, derive from keepSessions to preserve old cleanup behavior.
   const sessionReuse = isSessionReuseMode(value.sessionReuse)
@@ -205,6 +220,11 @@ function normalizeRouting(value: unknown, errors: string[]): RoutingConfig {
     keepSessions,
     sessionReuse,
     management: isManagementMode(management) ? management : defaults.management,
+    runTimeoutMs:
+      typeof runTimeoutMs === "number" && Number.isInteger(runTimeoutMs) && runTimeoutMs >= 0
+        ? Math.min(7200000, runTimeoutMs)
+        : defaults.runTimeoutMs,
+    retryTransient: typeof value.retryTransient === "boolean" ? value.retryTransient : defaults.retryTransient,
   };
 }
 

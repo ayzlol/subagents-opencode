@@ -213,6 +213,8 @@ Example:
 | `routing.keepSessions` | boolean | Compatibility flag for old configs; when `sessionReuse` is omitted, `keepSessions: false` derives `sessionReuse: "off"` |
 | `routing.sessionReuse` | `off \| per-agent` | Reuse one child session per agent scope (`parentSessionID + agent`) to avoid session pile-up. `off` creates a new session per run (legacy behavior) |
 | `routing.management` | `off \| manager \| cowork \| split` | Team style injected into the primary session: manager plans/delegates/verifies, cowork works alongside the team, split gives each agent its own subtask, off adds no team policy |
+| `routing.runTimeoutMs` | integer `0 \| 30000..7200000` | Per-run deadline in milliseconds (`0` = off, default 30 minutes). Timed-out runs fail with kind `timeout` |
+| `routing.retryTransient` | boolean | Retry a failed run once when the failure is transient (rate limit or model unavailable), after a short delay. Default `false` |
 | `agents[].id` | string | Stable lowercase slug; the OpenCode agent id is `subagent_<id>` |
 | `agents[].name` | string | Display name |
 | `agents[].role` | `research \| debug \| code-review \| testing \| custom` | Role preset and routing signal |
@@ -265,7 +267,7 @@ Runs move through `queued → running → completed | failed | cancelled`.
 - Run sessions are titled `[subagent] <name>: <task>`. With `sessionReuse: "off"` (and for parallel runs of the same agent) each run gets its own child session; with `per-agent` reuse, runs of the same agent from the same parent share one session.
 - The configured agent and model are applied to that session. On V2 desktop the selected model (including its variant) is also enforced per request, so a reused or default-model session still runs the agent's saved model; the run record keeps both the configured model and the model actually used.
 - Status transitions come from OpenCode execution events, with a session wait as a fallback. Each run also reports a live phase (`waiting for a slot`, `starting session`, `sending task`, `waiting for reply`, `reading result`), queue position while queued, and elapsed/total time.
-- On success the last assistant text is reduced to a short summary; on failure the error is shown with a classified kind (rate limit, model unavailable, model not found).
+- On success the last assistant text is reduced to a short summary; on failure the error is shown with a classified kind (rate limit, model unavailable, model not found, timeout). With `routing.retryTransient`, a transient failure is retried once as a linked follow-up run (`attempt 2`, `retryOf` the original).
 - Launching several agents queues them and respects `maxParallel` (up to 16 concurrent runs).
 - With `sessionReuse: "per-agent"` (default), runs reuse one child session per agent scope (`parent + agent`) to avoid session pile-up; reused sessions are not removed on run completion.
 - With `sessionReuse: "off"`, each run creates a new session and finished sessions are removed only when `keepSessions` is `false` (legacy cleanup behavior).

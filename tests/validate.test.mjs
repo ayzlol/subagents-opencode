@@ -61,3 +61,13 @@ test("maxParallel accepts 16 and rejects 17", () => {
 test("parseAgent rejects empty names", () => {
   assert.throws(() => parseAgent({ id: "x", name: "  ", role: "custom" }), ConfigError);
 });
+
+test("runTimeoutMs defaults and validates; retryTransient parses", () => {
+  const config = parseConfig(baseConfig({ routing: {} }));
+  assert.equal(config.routing.runTimeoutMs, 1800000);
+  assert.equal(config.routing.retryTransient, false);
+  const custom = parseConfig(baseConfig({ routing: { runTimeoutMs: 120000, retryTransient: true } }));
+  assert.equal(custom.routing.runTimeoutMs, 120000);
+  assert.equal(custom.routing.retryTransient, true);
+  assert.throws(() => parseConfig(baseConfig({ routing: { runTimeoutMs: 1000 } })), ConfigError);
+});

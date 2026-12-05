@@ -322,6 +322,8 @@ export default Plugin.define({
             ...(rec.keepSessions !== undefined ? { keepSessions: rec.keepSessions } : {}),
             ...(rec.sessionReuse !== undefined ? { sessionReuse: rec.sessionReuse } : {}),
             ...(rec.management !== undefined ? { management: rec.management } : {}),
+            ...(rec.runTimeoutMs !== undefined ? { runTimeoutMs: rec.runTimeoutMs } : {}),
+            ...(rec.retryTransient !== undefined ? { retryTransient: rec.retryTransient } : {}),
             ...(Object.prototype.hasOwnProperty.call(rec, "routerModel") ? { routerModel: rec.routerModel } : {}),
           };
           const next = parseConfig({ ...currentConfig, routing: candidateRouting });

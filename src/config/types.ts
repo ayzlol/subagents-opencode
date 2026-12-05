@@ -84,6 +84,10 @@ export interface RoutingConfig {
   sessionReuse: SessionReuseMode;
   /** How the primary assistant works with the subagents. */
   management: ManagementMode;
+  /** Per-run deadline in milliseconds. `0` disables the timeout. */
+  runTimeoutMs: number;
+  /** Retry a failed run once when the failure is transient (quota/unavailable). */
+  retryTransient: boolean;
 }
 
 export interface SubagentsConfig {
@@ -106,7 +110,7 @@ export interface RouteSuggestion {
   source: "heuristic" | "llm";
 }
 
-export type FailureKind = "rate_limit" | "model_unavailable" | "model_not_found" | "other";
+export type FailureKind = "rate_limit" | "model_unavailable" | "model_not_found" | "timeout" | "other";
 
 export interface RunRecord {
   runID: string;
@@ -119,6 +123,10 @@ export interface RunRecord {
   actualModel?: ModelRef | null;
   /** Live stage while queued/running, e.g. "starting session". */
   phase?: string;
+  /** 1 for the first try, 2 when auto-retried after a transient failure. */
+  attempt?: number;
+  /** Original run id when this run is an automatic retry of an earlier one. */
+  retryOf?: string;
   task: string;
   state: RunState;
   sessionID?: string;

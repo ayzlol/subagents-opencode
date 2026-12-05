@@ -76,6 +76,8 @@ export const Subagents = Rpc.define({
           maxParallel: { type: "integer", minimum: 1, maximum: 16 },
           keepSessions: { type: "boolean" },
           sessionReuse: { type: "string", enum: ["off", "per-agent"] },
+          runTimeoutMs: { type: "integer", minimum: 0, maximum: 7200000 },
+          retryTransient: { type: "boolean" },
           routerModel: nullableModel,
         },
         additionalProperties: false,

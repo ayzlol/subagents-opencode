@@ -45,6 +45,18 @@
           "enum": ["off", "manager", "cowork", "split"],
           "default": "manager",
           "description": "How the primary assistant works with the subagents. manager: plan, delegate, verify. cowork: work alongside the team. split: one independent subtask per agent. off: no team policy."
+        },
+        "runTimeoutMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7200000,
+          "default": 1800000,
+          "description": "Per-run deadline in milliseconds. 0 disables the timeout; otherwise 30000..7200000."
+        },
+        "retryTransient": {
+          "type": "boolean",
+          "default": false,
+          "description": "Retry a failed run once when the failure is transient (rate limit or model unavailable)."
         }
       }
     },

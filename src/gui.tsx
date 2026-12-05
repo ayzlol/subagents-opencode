@@ -273,6 +273,71 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
     }
   }
 
+  const reloadConfig = async () => {
+    try {
+      const result = await rpc().configReload({})
+      if (!result?.ok) return toast("Could not reload config", result?.error, "error")
+      if (typeof result?.path === "string") setConfigPath(result.path)
+      toast("Config reloaded", result?.path ?? "", "success")
+      await refresh()
+    } catch (cause) {
+      toast("Could not reload config", message(cause), "error")
+    }
+  }
+
+  const copyText = async (text: string) => {
+    const fallbackCopy = () => {
+      const doc = (globalThis as any).document
+      if (!doc?.createElement) throw new Error("clipboard unavailable")
+      const area = doc.createElement("textarea")
+      area.value = text
+      area.style.position = "absolute"
+      area.style.left = "-9999px"
+      doc.body.appendChild(area)
+      area.select()
+      const ok = doc.execCommand?.("copy")
+      doc.body.removeChild(area)
+      if (!ok) throw new Error("copy unavailable")
+    }
+    try {
+      const nav = (globalThis as any).navigator
+      if (nav?.clipboard?.writeText) {
+        try {
+          await nav.clipboard.writeText(text)
+        } catch {
+          fallbackCopy()
+        }
+      } else {
+        fallbackCopy()
+      }
+      toast("Copied", text, "success")
+    } catch {
+      toast("Could not copy", text, "error")
+    }
+  }
+
+  const setRunTimeout = async (value: string) => {
+    const parsed = Number.parseInt(value, 10)
+    if (!Number.isFinite(parsed)) return
+    try {
+      const result = await rpc().routingSet({ runTimeoutMs: parsed })
+      if (!result?.ok) return toast("Could not update routing", result?.error, "error")
+      await refresh()
+    } catch (cause) {
+      toast("Could not update routing", message(cause), "error")
+    }
+  }
+
+  const setRetryTransient = async (enabled: boolean) => {
+    try {
+      const result = await rpc().routingSet({ retryTransient: enabled })
+      if (!result?.ok) return toast("Could not update routing", result?.error, "error")
+      await refresh()
+    } catch (cause) {
+      toast("Could not update routing", message(cause), "error")
+    }
+  }
+
   const cancel = async (run: Any) => {
     try {
       const result = await rpc().runCancel({ runID: run.runID })
@@ -307,6 +372,27 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
   const queuePosition = (runID: string) =>
     runs().filter((run) => run.state === "queued").findIndex((run) => run.runID === runID) + 1
 
+  const timeoutOptions = () => {
+    const known = [
+      { value: "0", label: "Off" },
+      { value: "120000", label: "2 minutes" },
+      { value: "300000", label: "5 minutes" },
+      { value: "600000", label: "10 minutes" },
+      { value: "1200000", label: "20 minutes" },
+      { value: "1800000", label: "30 minutes" },
+      { value: "3600000", label: "1 hour" },
+      { value: "7200000", label: "2 hours" },
+    ]
+    const current = Number(routing().runTimeoutMs ?? 1800000)
+    if (!known.some((option) => option.value === String(current))) {
+      known.push({
+        value: String(current),
+        label: current % 60000 === 0 ? `${current / 60000} minutes (custom)` : `${Math.round(current / 1000)} seconds (custom)`,
+      })
+    }
+    return known
+  }
+
   return (
     <ctx.ui.Dialog
       title="Subagents"
@@ -323,8 +409,9 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
           <div style={{ color: "var(--danger, #d64545)", "font-size": "13px", padding: "8px 0" }}>{error()}</div>
         </Show>
         <Show when={configPath()}>
-          <div style={{ ...labelStyle, "font-family": "ui-monospace, monospace", padding: "2px 0 8px 0" }}>
-            Config: {configPath()}
+          <div style={{ display: "flex", "align-items": "center", gap: "8px", padding: "2px 0 8px 0", "flex-wrap": "wrap" }}>
+            <span style={{ ...labelStyle, "font-family": "ui-monospace, monospace", "word-break": "break-all" }}>Config: {configPath()}</span>
+            <ctx.ui.Button size="small" onClick={() => void copyText(configPath())}>Copy path</ctx.ui.Button>
           </div>
         </Show>
 
@@ -334,6 +421,9 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
           </ctx.ui.Button>
           <ctx.ui.Button icon="refresh" onClick={() => void refresh()}>
             Refresh
+          </ctx.ui.Button>
+          <ctx.ui.Button onClick={() => void reloadConfig()}>
+            Reload config
           </ctx.ui.Button>
           <span style={badgeStyle}>{agents().length} total</span>
           <span style={badgeStyle}>{enabledAgents().length} enabled</span>
@@ -428,43 +518,77 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
           <div style={labelStyle}>How subagents are picked, how the assistant works with them, and how their sessions are reused.</div>
           <div style={{ ...labelStyle, "margin-top": "4px" }}>Manager plans and verifies; Cowork works alongside the team; Split gives each agent its own subtask.</div>
           <div style={{ display: "grid", "grid-template-columns": "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px", "margin-top": "10px", "align-items": "end" }}>
-            <ctx.ui.Select
-              label="Routing mode"
-              value={routing().mode ?? "suggest"}
-              options={[
-                { value: "off", label: "Off (manual only)" },
-                { value: "suggest", label: "Suggest (you choose)" },
-                { value: "auto", label: "Auto (pick for me)" },
-              ]}
-              onChange={(value) => void setMode(value)}
-            />
-            <ctx.ui.Select
-              label="Team style"
-              value={teamModeValue(routing().management)}
-              options={[
-                { value: "off", label: "Off (no team policy)" },
-                { value: "manager", label: "Manager (AI leads)" },
-                { value: "cowork", label: "Cowork (works alongside)" },
-                { value: "split", label: "Split (separate tasks)" },
-              ]}
-              onChange={(value) => void setManagement(value)}
-            />
-            <ctx.ui.Select
-              label="Session reuse"
-              value={sessionReuseValue(routing())}
-              options={[
-                { value: "per-agent", label: "Reuse same session per agent" },
-                { value: "off", label: "New session each run" },
-              ]}
-              onChange={(value) => void setSessionReuse(value)}
-            />
-            <ctx.ui.Select
-              label="Max parallel runs"
-              value={String(routing().maxParallel ?? 2)}
-              options={Array.from({ length: 16 }, (_, i) => ({ value: String(i + 1), label: i + 1 === 16 ? "16 (max)" : String(i + 1) }))}
-              onChange={(value) => void setMaxParallelNow(value)}
-            />
+            <div>
+            <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Routing mode</div>
+              <ctx.ui.Select
+                label="Routing mode"
+                value={routing().mode ?? "suggest"}
+                options={[
+                  { value: "off", label: "Off (manual only)" },
+                  { value: "suggest", label: "Suggest (you choose)" },
+                  { value: "auto", label: "Auto (pick for me)" },
+                ]}
+                onChange={(value) => void setMode(value)}
+              />
+            </div>
+            <div>
+            <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Team style</div>
+              <ctx.ui.Select
+                label="Team style"
+                value={teamModeValue(routing().management)}
+                options={[
+                  { value: "off", label: "Off (no team policy)" },
+                  { value: "manager", label: "Manager (AI leads)" },
+                  { value: "cowork", label: "Cowork (works alongside)" },
+                  { value: "split", label: "Split (separate tasks)" },
+                ]}
+                onChange={(value) => void setManagement(value)}
+              />
+            </div>
+            <div>
+            <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Session reuse</div>
+              <ctx.ui.Select
+                label="Session reuse"
+                value={sessionReuseValue(routing())}
+                options={[
+                  { value: "per-agent", label: "Reuse same session per agent" },
+                  { value: "off", label: "New session each run" },
+                ]}
+                onChange={(value) => void setSessionReuse(value)}
+              />
+            </div>
+            <div>
+            <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Max parallel runs</div>
+              <ctx.ui.Select
+                label="Max parallel runs"
+                value={String(routing().maxParallel ?? 2)}
+                options={Array.from({ length: 16 }, (_, i) => ({ value: String(i + 1), label: i + 1 === 16 ? "16 (max)" : String(i + 1) }))}
+                onChange={(value) => void setMaxParallelNow(value)}
+              />
+            </div>
+            <div>
+            <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Run timeout</div>
+              <ctx.ui.Select
+                label="Run timeout"
+                value={String(routing().runTimeoutMs ?? 1800000)}
+                options={timeoutOptions()}
+                onChange={(value) => void setRunTimeout(value)}
+              />
+            </div>
+            <div>
+            <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Retry transient failures</div>
+              <ctx.ui.Switch
+                label="Retry once on quota/unavailable"
+                checked={Boolean(routing().retryTransient)}
+                onChange={(checked) => void setRetryTransient(checked)}
+              />
+            </div>
           </div>
+          <Show when={sessionReuseValue(routing()) === "off" && routing().keepSessions !== false}>
+            <div style={{ ...labelStyle, "margin-top": "6px", color: "var(--danger, #d64545)" }}>
+              New session every run, and finished sessions are kept — they will pile up in the sidebar. Per-agent reuse avoids this.
+            </div>
+          </Show>
           <div style={{ ...labelStyle, "margin-top": "6px" }}>Extra runs wait in queue until a slot frees. Runs start from chat with your team style.</div>
         </div>
 
@@ -487,6 +611,9 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
                       <div style={{ display: "flex", gap: "8px", "align-items": "center", "flex-wrap": "wrap" }}>
                         <strong style={{ "font-size": "13px" }}>{run.agentName}</strong>
                         <span style={{ ...badgeStyle, ...stateColors(String(run.state ?? "")) }}>{stateLabel(String(run.state ?? ""))}</span>
+                        <Show when={(run.attempt ?? 1) > 1}>
+                          <span style={{ ...badgeStyle, ...stateColors("queued") }}>attempt {run.attempt}</span>
+                        </Show>
                         <span style={{ opacity: 0.7, "font-size": "11px" }}>{runTiming(run)}</span>
                         <Show when={run.state === "queued"}>
                           <span style={{ opacity: 0.7, "font-size": "11px" }}>Queue #{queuePosition(run.runID)}</span>
@@ -567,6 +694,47 @@ function AgentForm(props: {
   const [deniedSkills, setDeniedSkills] = createSignal<string[]>([...(existing?.capabilities?.deniedSkills ?? [])])
   const [deniedMcp, setDeniedMcp] = createSignal<string[]>([...(existing?.capabilities?.deniedMcp ?? [])])
   const [deniedPlugins, setDeniedPlugins] = createSignal<string[]>([...(existing?.capabilities?.deniedPlugins ?? [])])
+  const initialSnapshot = JSON.stringify({
+    name: name(),
+    description: description(),
+    role: role(),
+    instructions: instructions(),
+    keywords: keywords(),
+    providerID: providerID(),
+    modelID: modelID(),
+    variant: variant(),
+    deniedSkills: [...deniedSkills()].sort(),
+    deniedMcp: [...deniedMcp()].sort(),
+    deniedPlugins: [...deniedPlugins()].sort(),
+  })
+  const isDirty = () =>
+    JSON.stringify({
+      name: name(),
+      description: description(),
+      role: role(),
+      instructions: instructions(),
+      keywords: keywords(),
+      providerID: providerID(),
+      modelID: modelID(),
+      variant: variant(),
+      deniedSkills: [...deniedSkills()].sort(),
+      deniedMcp: [...deniedMcp()].sort(),
+      deniedPlugins: [...deniedPlugins()].sort(),
+    }) !== initialSnapshot
+  const guardedClose = async () => {
+    if (!isDirty()) {
+      props.dialog.close()
+      return
+    }
+    const confirmed = await ctx.dialogs.confirm({
+      title: "Discard changes?",
+      description: "This subagent has unsaved changes. Discard them and close?",
+      confirm: "Discard",
+      danger: true,
+    })
+    if (confirmed) props.dialog.close()
+  }
+
   const [catalogSkills, setCatalogSkills] = createSignal<Any[]>([])
   const [catalogMcp, setCatalogMcp] = createSignal<Any[]>([])
   const [catalogPlugins, setCatalogPlugins] = createSignal<Any[]>([])
@@ -641,9 +809,20 @@ function AgentForm(props: {
     return list
   })
 
-  const applyPreset = () => {
+  const applyPreset = async () => {
     const preset = ROLE_PRESETS[role() as keyof typeof ROLE_PRESETS]
     if (!preset) return
+    const hasContent = description().trim() !== "" || instructions().trim() !== "" || keywords().trim() !== ""
+    const differs =
+      description() !== preset.description || instructions() !== preset.instructions || keywords() !== preset.keywords.join(", ")
+    if (hasContent && differs) {
+      const confirmed = await ctx.dialogs.confirm({
+        title: "Apply role preset?",
+        description: "This replaces the current description, rules, and keywords with the role preset.",
+        confirm: "Apply preset",
+      })
+      if (!confirmed) return
+    }
     setDescription(preset.description)
     setInstructions(preset.instructions)
     setKeywords(preset.keywords.join(", "))
@@ -710,9 +889,14 @@ function AgentForm(props: {
   const save = async () => {
     const trimmedName = name().trim()
     if (!trimmedName) return setError("Name is required.")
+    const trimmedProvider = providerID().trim()
+    const trimmedModel = modelID().trim()
+    if ((trimmedProvider && !trimmedModel) || (!trimmedProvider && trimmedModel)) {
+      return setError("Enter both Provider ID and Model ID, or clear both to inherit the session model.")
+    }
 
     const model =
-      providerID().trim() && modelID().trim()
+      trimmedProvider && trimmedModel
         ? {
             providerID: providerID().trim(),
             modelID: modelID().trim(),
@@ -806,7 +990,7 @@ function AgentForm(props: {
             </Show>
           </div>
           <div style={{ display: "flex", gap: "8px" }}>
-            <ctx.ui.Button onClick={props.dialog.close}>Cancel</ctx.ui.Button>
+            <ctx.ui.Button onClick={() => void guardedClose()}>Cancel</ctx.ui.Button>
             <ctx.ui.Button variant="contrast" busy={saving()} onClick={() => void save()}>
               Save
             </ctx.ui.Button>
@@ -822,13 +1006,19 @@ function AgentForm(props: {
         <div>
           <div style={headingStyle}>Identity</div>
           <div style={{ display: "flex", "flex-direction": "column", gap: "10px", "margin-top": "8px" }}>
-            <ctx.ui.TextInput label="Name" value={name()} onInput={setName} autofocus />
-            <ctx.ui.TextInput
-              label="Description"
-              placeholder="What this subagent is for (e.g. debug, design, docs)"
-              value={description()}
-              onInput={setDescription}
-            />
+            <div>
+              <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Name</div>
+              <ctx.ui.TextInput label="Name" value={name()} onInput={setName} autofocus />
+            </div>
+            <div>
+              <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Description</div>
+              <ctx.ui.TextInput
+                label="Description"
+                placeholder="What this subagent is for (e.g. debug, design, docs)"
+                value={description()}
+                onInput={setDescription}
+              />
+            </div>
           </div>
         </div>
 
@@ -839,6 +1029,7 @@ function AgentForm(props: {
           </Show>
           <div style={{ display: "flex", gap: "10px", "align-items": "end", "flex-wrap": "wrap", "margin-top": "8px" }}>
             <div style={{ flex: "1 1 200px" }}>
+              <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Role</div>
               <ctx.ui.Select
                 label="Role"
                 value={role()}
@@ -846,7 +1037,7 @@ function AgentForm(props: {
                 onChange={setRole}
               />
             </div>
-            <ctx.ui.Button size="small" onClick={applyPreset}>
+            <ctx.ui.Button size="small" onClick={() => void applyPreset()}>
               Apply role preset
             </ctx.ui.Button>
           </div>
@@ -869,6 +1060,7 @@ function AgentForm(props: {
             />
           </label>
           <div style={{ "margin-top": "10px" }}>
+            <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Keywords (routing hints)</div>
             <ctx.ui.TextInput
               label="Keywords (routing hints)"
               placeholder="comma separated, e.g. debug, error, stacktrace"
@@ -931,6 +1123,7 @@ function AgentForm(props: {
               fallback={<div style={{ ...labelStyle, "margin-top": "4px" }}>This model has no variants. Variant appears automatically for models that support it.</div>}
             >
               <div style={{ "margin-top": "4px" }}>
+                <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Variant</div>
                 <ctx.ui.Select
                   label="Variant"
                   value={variant()}

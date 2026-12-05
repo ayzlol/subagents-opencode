@@ -1,4 +1,5 @@
 node_modules/
+.gui-build/
 *.log
 .DS_Store
 *.tgz

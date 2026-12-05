@@ -1,28 +1,22 @@
-import { transformAsync } from "@babel/core"
-import { spawnSync } from "node:child_process"
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
-import path from "node:path"
+import { transformAsync } from "@babel/core";
+import * as esbuild from "esbuild";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 
-const root = path.resolve(import.meta.dirname, "..")
-const source = path.join(root, "src", "gui.tsx")
-const temp = path.join(root, "src", ".gui.build.js")
-const output = path.join(root, "dist", "gui.cjs")
+const root = path.resolve(import.meta.dirname, "..");
+const mirror = path.join(root, ".gui-build");
+const output = path.join(root, "dist", "gui.cjs");
 
-const code = await readFile(source, "utf8")
-const transformed = await transformAsync(code, {
-  filename: source,
-  presets: [
-    ["babel-preset-solid", { generate: "dom", hydratable: false }],
-    ["@babel/preset-typescript", { allExtensions: true, isTSX: true }],
-  ],
-  sourceMaps: false,
-})
-
-if (!transformed?.code) throw new Error("Babel produced no output for src/gui.tsx")
-
-await mkdir(path.dirname(temp), { recursive: true })
-await mkdir(path.dirname(output), { recursive: true })
-await writeFile(temp, transformed.code)
+// Every local module reachable from the GUI entry must be listed here so it
+// can be transpiled (Solid JSX via babel-preset-solid) before bundling.
+const entry = "src/gui.tsx";
+const guiModules = [
+  entry,
+  "src/gui-contract.ts",
+  "src/gui/helpers.ts",
+  "src/config/defaults.ts",
+  "src/config/types.ts",
+];
 
 const externals = [
   "solid-js",
@@ -32,19 +26,49 @@ const externals = [
   "@opencode/plugin/gui/file",
   "@opencode/plugin/gui/review",
   "@opencode/plugin/gui/browser",
-]
-const args = ["build", temp, "--outfile", output, "--format", "cjs", "--target", "browser"]
-for (const name of externals) args.push("--external", name)
+];
 
-const result = spawnSync("bun", args, { cwd: root, stdio: "inherit" })
-await rm(temp, { force: true })
-
-if (result.status !== 0) {
-  throw new Error(`bun build failed with status ${result.status ?? "unknown"}`)
+async function transpile(relativePath) {
+  const sourcePath = path.join(root, relativePath);
+  const code = await readFile(sourcePath, "utf8");
+  const transformed = await transformAsync(code, {
+    filename: sourcePath,
+    presets: [
+      ["babel-preset-solid", { generate: "dom", hydratable: false }],
+      ["@babel/preset-typescript", { allExtensions: true, isTSX: true }],
+    ],
+    sourceMaps: false,
+  });
+  if (!transformed?.code) throw new Error(`Babel produced no output for ${relativePath}`);
+  const targetPath = path.join(mirror, relativePath.replace(/\.(tsx|ts)$/, ".js"));
+  await mkdir(path.dirname(targetPath), { recursive: true });
+  await writeFile(targetPath, transformed.code);
+  return targetPath;
 }
 
-const bundle = await readFile(output, "utf8")
+try {
+  await rm(mirror, { recursive: true, force: true });
+  for (const modulePath of guiModules) {
+    await transpile(modulePath);
+  }
+
+  const entryPoint = path.join(mirror, entry.replace(/\.(tsx|ts)$/, ".js"));
+  await mkdir(path.dirname(output), { recursive: true });
+  await esbuild.build({
+    entryPoints: [entryPoint],
+    bundle: true,
+    outfile: output,
+    format: "cjs",
+    platform: "browser",
+    external: externals,
+    logLevel: "info",
+  });
+} finally {
+  await rm(mirror, { recursive: true, force: true });
+}
+
+const bundle = await readFile(output, "utf8");
 if (!bundle.includes("module.exports")) {
-  throw new Error("dist/gui.cjs does not look like a CommonJS bundle")
+  throw new Error("dist/gui.cjs does not look like a CommonJS bundle");
 }
-console.log(`Built ${path.relative(root, output)}`)
+console.log(`Built ${path.relative(root, output)}`);

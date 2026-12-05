@@ -1,4 +1,4 @@
-import { agentIDFor, type ModelRef, type RunRecord, type RunState, type SubagentConfig, type SubagentsConfig } from "../config/types.js";
+import { agentIDFor, MAX_PARALLEL, toSdkModel, type ModelRef, type RunRecord, type RunState, type SubagentConfig, type SubagentsConfig } from "../config/types.js";
 import { extractSummary } from "./summary.js";
 
 export interface RunnerHost {
@@ -49,20 +49,13 @@ interface InternalRun {
   cleaned: boolean;
   /** True when the same agent appears more than once in one batch. */
   dedicatedSession: boolean;
+  /** True between cancel() and session cleanup finishing; blocks scope reuse. */
+  cleanupPending: boolean;
 }
 
 const MAX_RETAINED_TERMINAL_RUNS = 200;
 
 const TERMINAL: ReadonlySet<RunState> = new Set(["completed", "failed", "cancelled"]);
-
-function toSdkModel(model: ModelRef | null): { providerID: string; id: string; variant?: string } | undefined {
-  if (!model) return undefined;
-  return {
-    providerID: model.providerID,
-    id: model.modelID,
-    ...(model.variant ? { variant: model.variant } : {}),
-  };
-}
 
 function isTerminal(state: RunState): boolean {
   return TERMINAL.has(state);
@@ -95,16 +88,19 @@ function normalizeActualModel(value: unknown): ModelRef | null {
   const record = value as Record<string, unknown>;
   const providerID = typeof record.providerID === "string" ? record.providerID : "";
   const modelID = typeof record.id === "string" && record.id ? record.id : typeof record.modelID === "string" ? record.modelID : "";
-  if (!providerID || !modelID) return null;
-  return {
-    providerID,
-    modelID,
-    ...(typeof record.variant === "string" && record.variant ? { variant: record.variant } : {}),
-  };
+  if (providerID && modelID) {
+    return {
+      providerID,
+      modelID,
+      ...(typeof record.variant === "string" && record.variant ? { variant: record.variant } : {}),
+    };
+  }
+  const nested = normalizeActualModel(record.model) ?? normalizeActualModel(record.data);
+  return nested;
 }
 
 function titleFor(agentName: string, task: string): string {
-  const slice = task.replace(/\s+/g, " ").trim().slice(0, 80);
+  const slice = String(task ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   return `[subagent] ${agentName}: ${slice}`;
 }
 
@@ -145,6 +141,7 @@ export class Runner {
     for (const item of requested) {
       const agent = config.agents.find((entry) => entry.id === item.agentID);
       if (!agent || !agent.enabled) continue;
+      if (!item.task.trim()) continue;
 
       const runID = `run_${Date.now().toString(36)}_${++this.counter}`;
       const record: RunRecord = {
@@ -166,7 +163,7 @@ export class Runner {
       });
 
       const dedicatedSession = (counts.get(agent.id) ?? 0) > 1;
-      this.runs.set(runID, { record, agent, settlePromise, resolveSettled, cleaned: false, dedicatedSession });
+      this.runs.set(runID, { record, agent, settlePromise, resolveSettled, cleaned: false, dedicatedSession, cleanupPending: false });
       this.queue.push(runID);
       created.push({ ...record });
     }
@@ -194,10 +191,14 @@ export class Runner {
     if (record.state === "queued") {
       this.removeFromQueue(runID);
       this.setState(entry, "cancelled", { endedAt: Date.now() });
+      entry.resolveSettled();
       return { ...record };
     }
 
     if (record.state === "running") {
+      // Keep the scope reserved until cleanup finishes so a sibling run
+      // cannot reuse/interfere with the session being torn down.
+      entry.cleanupPending = true;
       this.setState(entry, "cancelled", { endedAt: Date.now() });
       if (record.sessionID) {
         const sid = record.sessionID;
@@ -275,7 +276,7 @@ export class Runner {
 
   private async pump(): Promise<void> {
     if (this.disposed) return;
-    const maxParallel = Math.max(1, this.getConfig().routing.maxParallel || 1);
+    const maxParallel = Math.min(MAX_PARALLEL, Math.max(1, this.getConfig().routing.maxParallel || 1));
     const reuseEnabled = this.isReuseEnabled();
 
     for (let i = 0; i < this.queue.length && !this.disposed && this.runningCount() < maxParallel; ) {
@@ -402,8 +403,9 @@ export class Runner {
       if (isTerminal(record.state)) return;
       this.setPhase(entry, "reading result");
 
-      const info = await this.host.getSession({ sessionID: sessionID! }).catch(() => undefined) as any;
-      const infoModel = normalizeActualModel(info?.model);
+      const infoRaw = await this.host.getSession({ sessionID: sessionID! }).catch(() => undefined) as any;
+      const info = infoRaw?.data && typeof infoRaw.data === "object" && ("outcome" in infoRaw.data || "model" in infoRaw.data) ? infoRaw.data : infoRaw;
+      const infoModel = normalizeActualModel(info?.model ?? infoRaw);
       if (infoModel) record.actualModel = infoModel;
       if (info?.outcome === "failed") {
         if (reuseEnabled) {
@@ -498,7 +500,7 @@ export class Runner {
   private busyScope(scope: string, excludeRunID?: string): boolean {
     for (const entry of this.runs.values()) {
       if (entry.record.runID === excludeRunID) continue;
-      if (entry.record.state !== "running") continue;
+      if (entry.record.state !== "running" && !entry.cleanupPending) continue;
       if (this.reuseScope(entry.record) === scope) return true;
     }
     return false;
@@ -633,7 +635,6 @@ export class Runner {
     if (isTerminal(state)) {
       this.removeFromQueue(record.runID);
       this.pruneTerminalRuns();
-      entry.resolveSettled();
       if (state === "failed") {
         void this.onNotice({
           title: "Subagent run failed",
@@ -648,30 +649,34 @@ export class Runner {
 
   private async afterTerminal(entry: InternalRun): Promise<void> {
     if (!isTerminal(entry.record.state)) return;
-    entry.resolveSettled();
-    if (entry.cleaned) return;
-    entry.cleaned = true;
-    const config = this.getConfig();
-    const reuseEnabled = config.routing.sessionReuse === "per-agent" && !entry.dedicatedSession;
-    if (entry.dedicatedSession) {
+    try {
+      if (entry.cleaned) return;
+      entry.cleaned = true;
+      const config = this.getConfig();
+      const reuseEnabled = config.routing.sessionReuse === "per-agent" && !entry.dedicatedSession;
+      if (entry.dedicatedSession) {
+        if (!config.routing.keepSessions && entry.record.sessionID) {
+          await this.safeRemoveSession(entry.record.sessionID);
+        }
+        return;
+      }
+      if (reuseEnabled) {
+        // Keep only the active reuse target; remove orphaned/dirty sessions.
+        const sid = entry.record.sessionID;
+        if (sid) {
+          const mapped = this.reuseSessions.get(this.reuseScope(entry.record));
+          if (!mapped || mapped.sessionID !== sid) {
+            await this.safeRemoveSession(sid);
+          }
+        }
+        return;
+      }
       if (!config.routing.keepSessions && entry.record.sessionID) {
         await this.safeRemoveSession(entry.record.sessionID);
       }
-      return;
-    }
-    if (reuseEnabled) {
-      // Keep only the active reuse target; remove orphaned/dirty sessions.
-      const sid = entry.record.sessionID;
-      if (sid) {
-        const mapped = this.reuseSessions.get(this.reuseScope(entry.record));
-        if (!mapped || mapped.sessionID !== sid) {
-          await this.safeRemoveSession(sid);
-        }
-      }
-      return;
-    }
-    if (!config.routing.keepSessions && entry.record.sessionID) {
-      await this.safeRemoveSession(entry.record.sessionID);
+    } finally {
+      entry.cleanupPending = false;
+      entry.resolveSettled();
     }
   }
 

@@ -2,7 +2,7 @@ import { ConfigStore } from "./config/store.js"
 import { createEmptyConfig } from "./config/defaults.js"
 import { ConfigError, mergeAgent, parseAgent, parseConfig } from "./config/validate.js"
 import { agentIDFor, type SubagentsConfig, type RunRecord } from "./config/types.js"
-import { resolveAgent } from "./core/router.js"
+import { resolveRunRequest } from "./core/run-tool.js"
 import { Runner } from "./core/runner.js"
 import { createV1Host } from "./v1-host.js"
 import { createV1SubagentsTool } from "./v1-tool.js"
@@ -52,9 +52,10 @@ function injectAgents(config: SubagentsConfig, target: Any) {
   }
 }
 
-async function server(input: any, _options?: Record<string, unknown>): Promise<any> {
+async function server(input: any, options?: Record<string, unknown>): Promise<any> {
   const directory = input.directory ?? input.worktree ?? process.cwd()
-  const store = new ConfigStore(directory, undefined)
+  const configPath = typeof options?.configPath === "string" ? options.configPath : undefined
+  const store = new ConfigStore(directory, configPath)
   let currentConfig: SubagentsConfig = createEmptyConfig()
   let configExists = false
   let configError: string | undefined
@@ -88,21 +89,13 @@ async function server(input: any, _options?: Record<string, unknown>): Promise<a
     if (type === "status") return { ok: true, config: currentConfig, configExists, configError, runs: runner.list() }
     if (type === "reload") { await reload(); return { ok: true, config: currentConfig } }
     if (type === "runStart") {
-      const task = asString(cmd.task)?.trim()
-      const agentIDs = Array.isArray(cmd.agentIDs) ? cmd.agentIDs.filter((x: any) => typeof x === "string") : []
-      const assignments: { agent: string; task: string }[] = Array.isArray(cmd.assignments)
-        ? cmd.assignments
-            .map((entry: any) => ({ agent: String(entry?.agent ?? "").trim(), task: String(entry?.task ?? "").trim() }))
-            .filter((entry: { agent: string; task: string }) => entry.agent && entry.task)
-        : []
-      if (!task && assignments.length === 0) return { ok: false, error: "Task is required." }
-      const entries: { agentID: string; task?: string }[] = []
-      for (const v of agentIDs) { const a = resolveAgent(currentConfig, v); if (a?.enabled) entries.push({ agentID: a.id }) }
-      for (const assignment of assignments) { const a = resolveAgent(currentConfig, assignment.agent); if (a?.enabled) entries.push({ agentID: a.id, task: assignment.task }) }
-      if (entries.length === 0) return { ok: false, error: "No valid enabled subagents selected." }
-      if (entries.length > 16) return { ok: false, error: "At most 16 subagent runs can be started in one call." }
-      const resolved = [...new Set(entries.map((entry) => entry.agentID))]
-      const runs = runner.start({ task: task || assignments[0]!.task, agentIDs: resolved, entries, parentSessionID: asString(cmd.parentSessionID) })
+      const resolved = resolveRunRequest(
+        currentConfig,
+        { task: cmd.task, agents: cmd.agentIDs, assignments: cmd.assignments, mode: cmd.mode },
+        { autoWhenUnset: false },
+      )
+      if (!resolved.ok) return { ok: false, error: resolved.error }
+      const runs = runner.start({ task: resolved.value.task, agentIDs: resolved.value.agentIDs, entries: resolved.value.entries, parentSessionID: asString(cmd.parentSessionID) })
       await pushState()
       return { ok: true, runs }
     }

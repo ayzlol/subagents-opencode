@@ -4,7 +4,8 @@ import { createEmptyConfig } from "./config/defaults.js";
 import { ConfigError, mergeAgent, parseAgent, parseConfig } from "./config/validate.js";
 import { type SubagentConfig, type SubagentsConfig } from "./config/types.js";
 import { registerSubagentsTransform, type AgentRegistrationState } from "./core/agents.js";
-import { resolveAgent, suggestRoute, suggestRouteWithOptionalLLM } from "./core/router.js";
+import { suggestRouteWithOptionalLLM } from "./core/router.js";
+import { resolveRunRequest } from "./core/run-tool.js";
 import { Runner } from "./core/runner.js";
 import { registerSubagentsTool } from "./server/tool.js";
 import { registerManagementPolicy } from "./server/policy.js";
@@ -26,11 +27,6 @@ function asString(value: unknown): string | undefined {
 
 function asBoolean(value: unknown): boolean | undefined {
   return typeof value === "boolean" ? value : undefined;
-}
-
-function asStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is string => typeof entry === "string");
 }
 
 function errorMessage(error: unknown): string {
@@ -356,75 +352,18 @@ export default Plugin.define({
       async runStart(input) {
         try {
           const rec = asRecord(input);
-          const task = asString(rec.task)?.trim();
-          const assignments: { agent: string; task: string }[] = [];
-          if (Array.isArray(rec.assignments)) {
-            for (const entry of rec.assignments) {
-              const item = asRecord(entry);
-              const agent = asString(item.agent)?.trim();
-              const agentTask = asString(item.task)?.trim();
-              if (agent && agentTask) assignments.push({ agent, task: agentTask });
-            }
-          }
-          if (!task && assignments.length === 0) {
-            return { ok: false, error: "Provide `task` or at least one `assignments` entry." };
-          }
-
-          const mode = rec.mode === "auto" ? "auto" : rec.mode === "manual" ? "manual" : undefined;
           const parentSessionID = asString(rec.parentSessionID)?.trim() || undefined;
-          let requested = asStringArray(rec.agentIDs);
-          for (const assignment of assignments) {
-            if (!requested.includes(assignment.agent)) requested.push(assignment.agent);
-          }
-
-          if (requested.length === 0 && mode === "auto") {
-            const suggestion = suggestRoute(currentConfig, task ?? "");
-            if (suggestion.suggested) requested = [suggestion.suggested];
-          }
-
-          if (requested.length === 0) {
-            return { ok: false, error: "No subagents were selected for this task." };
-          }
-
-          const rawEntries: { agent: string; task?: string }[] = [
-            ...asStringArray(rec.agentIDs).map((agent) => ({ agent })),
-            ...assignments.map((assignment) => ({ agent: assignment.agent, task: assignment.task })),
-          ];
-          if (rawEntries.length === 0 && mode === "auto") {
-            const suggestion = suggestRoute(currentConfig, task ?? "");
-            if (suggestion.suggested) rawEntries.push({ agent: suggestion.suggested });
-          }
-          if (rawEntries.length > 16) {
-            return { ok: false, error: "At most 16 subagent runs can be started in one call." };
-          }
-
-          const entries: { agentID: string; task?: string }[] = [];
-          const errors: string[] = [];
-          for (const raw of rawEntries) {
-            const agent = resolveAgent(currentConfig, raw.agent);
-            if (!agent) {
-              const message = `Unknown subagent "${raw.agent}".`;
-              if (!errors.includes(message)) errors.push(message);
-              continue;
-            }
-            if (!agent.enabled) {
-              const message = `Subagent "${agent.id}" is disabled.`;
-              if (!errors.includes(message)) errors.push(message);
-              continue;
-            }
-            entries.push(raw.task ? { agentID: agent.id, task: raw.task } : { agentID: agent.id });
-          }
-          if (errors.length > 0) {
-            return { ok: false, error: errors.join(" "), errors };
-          }
-          if (entries.length === 0) {
-            return { ok: false, error: "No subagents were selected for this task." };
-          }
+          const resolved = resolveRunRequest(
+            currentConfig,
+            { task: rec.task, agents: rec.agentIDs, assignments: rec.assignments, mode: rec.mode },
+            { autoWhenUnset: false },
+          );
+          if (!resolved.ok) return { ok: false, error: resolved.error };
 
           const runs = runner.start({
-            task: task ?? assignments[0]!.task,
-            agentIDs: [...new Set(entries.map((entry) => entry.agentID))],
-            entries,
+            task: resolved.value.task,
+            agentIDs: resolved.value.agentIDs,
+            entries: resolved.value.entries,
             ...(parentSessionID ? { parentSessionID } : {}),
           });
           if (runs.length === 0) {
@@ -541,7 +480,7 @@ export default Plugin.define({
 
     return () => {
       stopWatching();
-      runner.dispose();
+      void runner.dispose().catch(() => undefined);
       void policyRegistration?.dispose();
       void modelRegistration?.dispose();
       void toolRegistration.dispose().catch(() => undefined);

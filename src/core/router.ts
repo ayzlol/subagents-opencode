@@ -1,5 +1,6 @@
-import type {
-  ModelRef,
+import {
+  toSdkModel,
+  type ModelRef,
   RouteCandidate,
   RouteSuggestion,
   SubagentConfig,
@@ -36,14 +37,6 @@ function includesRole(task: string, role: string): boolean {
   }
   const spaced = role.replace(/-/g, " ");
   return normalizedTask.includes(role.toLowerCase()) || normalizedTask.includes(spaced);
-}
-
-function toSdkModel(model: ModelRef): { providerID: string; id: string; variant?: string } {
-  return {
-    providerID: model.providerID,
-    id: model.modelID,
-    ...(model.variant ? { variant: model.variant } : {}),
-  };
 }
 
 export function resolveAgent(config: SubagentsConfig, idOrName: string): SubagentConfig | undefined {
@@ -144,7 +137,7 @@ export async function suggestRouteWithOptionalLLM(
     ].join("\n");
 
     const result = await ctx.experimental.generate.text({
-      model: toSdkModel(routerModel),
+      model: toSdkModel(routerModel)!,
       prompt,
     });
     const agentID = parseAgentID(result.text);

@@ -7,7 +7,7 @@ Manage model-assigned subagents and route delegated tasks from OpenCode.
 - Attach a role (`research`, `debug`, `code-review`, `testing`, `custom`) and custom system instructions.
 - Route a task automatically, with an optional confirmation step, or pick agents manually.
 - Run one or several subagents on a task and watch live status, model, state, and result summaries.
-- Persist everything in `.opencode/subagents.json`.
+- Persist agents and routing in `.opencode/subagents.json` (the V1 bridge also writes local state/command files next to it, and team runs append `.opencode/subagents.team.<groupID>.jsonl` notes).
 - Desktop (V2): a **Subagents** pill in the top bar and the `/subagents` command open the manager.
 
 ## Compatibility
@@ -17,7 +17,7 @@ Manage model-assigned subagents and route delegated tasks from OpenCode.
 | **V1 (1.19.x, desktop/CLI)** | `plugin` | `"opencode-subagents"` or `"file:///absolute/path/to/opencode-subagents"` |
 | **V2 desktop (2.4.x+)** | `plugin` | `"opencode-subagents"` or `"file:///absolute/path/to/opencode-subagents"` |
 
-The package root export is dual-compatible: V1 uses `server`/`tui`, V2 uses `setup` and the prebuilt `./gui-experimental` bundle.
+The package root export (`.`) is the V1 entry (`server`); `./tui` is the V1 TUI. V2 desktop uses `./v2` (`setup`) plus the prebuilt `./gui-experimental` bundle, and `./tui-v2` is the V2 TUI entry. The `opencode-subagents` npm entry resolves once the package is published (see Install); until then use the one-command installer or a local path.
 
 ## Install
 
@@ -140,7 +140,7 @@ All dialogs are keyboard driven: Enter selects or confirms, Esc goes back or can
 
 ## Configuration
 
-The default file is `.opencode/subagents.json` in the project directory. Override the path with plugin options:
+The default file is `.opencode/subagents.json` in the project directory. The desktop manager shows the exact path it loaded. Override the path with plugin options (object form under `plugins`; plain string entries under `plugin` cannot carry options, and relative paths resolve against the project directory):
 
 ```jsonc
 {
@@ -221,7 +221,7 @@ Example:
 | `agents[].model` | `{ providerID, modelID, variant? } \| null` | `null` inherits the session default model |
 | `agents[].instructions` | string | System instructions (rules) for the generated subagent |
 | `agents[].keywords` | string[] | Extra routing signals |
-| `agents[].capabilities` | `{ deniedSkills, deniedMcp, deniedPlugins }` | Installed skills, MCP servers, and plugins denied for this subagent only. Empty lists allow everything. Managed from the desktop **Capabilities** section |
+| `agents[].capabilities` | `{ deniedSkills, deniedMcp, deniedPlugins }` | Installed skills, MCP servers, and plugins denied for this subagent only. Empty lists allow everything. Managed from the desktop **Capabilities** section. On V1 only `deniedSkills` is applied; MCP/plugin denial is V2 desktop |
 | `agents[].createdAt` / `updatedAt` | ISO string | Managed by the plugin |
 
 A JSON Schema is shipped as `schema.json` for editor completion and validation.
@@ -262,7 +262,7 @@ To run 7 agents on one project, raise `routing.maxParallel` (up to 16). Extra ru
 
 Runs move through `queued → running → completed | failed | cancelled`.
 
-- Each run gets its own child session titled `[subagent] <name>: <task>`.
+- Run sessions are titled `[subagent] <name>: <task>`. With `sessionReuse: "off"` (and for parallel runs of the same agent) each run gets its own child session; with `per-agent` reuse, runs of the same agent from the same parent share one session.
 - The configured agent and model are applied to that session. On V2 desktop the selected model (including its variant) is also enforced per request, so a reused or default-model session still runs the agent's saved model; the run record keeps both the configured model and the model actually used.
 - Status transitions come from OpenCode execution events, with a session wait as a fallback. Each run also reports a live phase (`waiting for a slot`, `starting session`, `sending task`, `waiting for reply`, `reading result`), queue position while queued, and elapsed/total time.
 - On success the last assistant text is reduced to a short summary; on failure the error is shown with a classified kind (rate limit, model unavailable, model not found).

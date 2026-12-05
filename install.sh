@@ -258,7 +258,7 @@ install_plugin() {
       note "would run npm run build:gui in ${PREFIX_DIR}"
       note "would verify ${PREFIX_DIR}/dist/gui.cjs"
     else
-      (cd "$PREFIX_DIR" && npm install --no-audit --no-fund)
+      (cd "$PREFIX_DIR" && npm install --include=dev --no-audit --no-fund)
       (cd "$PREFIX_DIR" && npm run build:gui)
       [ -f "${PREFIX_DIR}/dist/gui.cjs" ] || fail "dist/gui.cjs was not produced"
     fi

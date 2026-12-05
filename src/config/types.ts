@@ -135,6 +135,19 @@ export interface RunRecord {
 
 export const SUMMARY_LIMIT = 280;
 
+/** Maximum subagent runs started in one batch and executed at once. */
+export const MAX_PARALLEL = 16;
+
+/** Convert a stored model reference to the host SDK's model shape. */
+export function toSdkModel(model: ModelRef | null): { providerID: string; id: string; variant?: string } | undefined {
+  if (!model) return undefined;
+  return {
+    providerID: model.providerID,
+    id: model.modelID,
+    ...(model.variant ? { variant: model.variant } : {}),
+  };
+}
+
 export function isRole(value: unknown): value is Role {
   return typeof value === "string" && (ROLES as readonly string[]).includes(value);
 }

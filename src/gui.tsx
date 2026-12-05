@@ -10,6 +10,27 @@ import type {
 } from "@opencode/plugin/gui"
 import { SUBAGENTS_RPC } from "./gui-contract.js"
 import { ROLE_PRESETS } from "./config/defaults.js"
+import { modelLabel, slugify } from "./config/types.js"
+import {
+  badgeStyle,
+  failureLabel,
+  fmtDuration,
+  headingStyle,
+  labelStyle,
+  mergeConfigRefs,
+  mergeRunRefs,
+  ROLES,
+  rowStyle,
+  runTiming,
+  sameJson,
+  sectionStyle,
+  sessionReuseValue,
+  stateColors,
+  stateLabel,
+  TEAM_MODES,
+  teamModeLabel,
+  teamModeValue,
+} from "./gui/helpers.js"
 
 type Any = Record<string, any>
 
@@ -23,142 +44,6 @@ const registry = <T,>(id: string) => ({ kind: "registry", id }) as unknown as Re
 const TitlebarItem = registry<TitlebarItemValue>("titlebar-item")
 const Command = registry<CommandItem>("command")
 const ComposerPill = registry<ComposerPillValue>("composer-pill")
-
-const TEAM_MODES = [
-  { value: "off", label: "Off", detail: "No team policy; agents run only when you ask." },
-  { value: "manager", label: "Manager", detail: "AI plans, delegates and reviews the team." },
-  { value: "cowork", label: "Cowork", detail: "AI works alongside the agents on the same project." },
-  { value: "split", label: "Split", detail: "Every agent gets its own independent subtask." },
-] as const
-
-function teamModeValue(value: unknown) {
-  return TEAM_MODES.some((mode) => mode.value === value) ? String(value) : "manager"
-}
-
-function teamModeLabel(value: unknown) {
-  const current = teamModeValue(value)
-  return TEAM_MODES.find((mode) => mode.value === current)?.label ?? "Manager"
-}
-
-const ROLES = ["research", "debug", "code-review", "testing", "custom"] as const
-
-const rowStyle = {
-  display: "flex",
-  "align-items": "flex-start",
-  gap: "12px",
-  padding: "12px",
-  "border-radius": "12px",
-  border: "1px solid rgba(128, 128, 128, 0.22)",
-  "background-color": "rgba(127, 127, 127, 0.05)",
-  "margin-bottom": "8px",
-} as const
-
-const sectionStyle = {
-  padding: "16px 14px",
-  "border-radius": "14px",
-  border: "1px solid rgba(128, 128, 128, 0.20)",
-  "background-color": "rgba(127, 127, 127, 0.04)",
-  "margin-bottom": "12px",
-} as const
-
-const headingStyle = {
-  "font-weight": 650,
-  "font-size": "15px",
-  "margin-bottom": "4px",
-} as const
-
-const badgeStyle = {
-  display: "inline-flex",
-  "align-items": "center",
-  padding: "1px 8px",
-  "border-radius": "999px",
-  "font-size": "11px",
-  border: "1px solid rgba(128,128,128,0.30)",
-  "white-space": "nowrap",
-} as const
-
-function sameJson(a: unknown, b: unknown) {
-  try {
-    return JSON.stringify(a) === JSON.stringify(b)
-  } catch {
-    return false
-  }
-}
-
-/**
- * Reuse previous object identities when a poll returns equal data. Solid's
- * <For> keys rows by reference, so fresh objects on every refresh recreated
- * the list DOM and reset the dialog scroll position to the top.
- */
-function mergeConfigRefs(previous: Any | undefined, next: Any) {
-  if (!previous) return next
-  if (sameJson(previous.routing, next.routing) && Array.isArray(next.agents)) {
-    const mergedAgents = next.agents.map((agent: Any) => {
-      const old = (previous.agents ?? []).find((entry: Any) => entry?.id === agent?.id)
-      return old && sameJson(old, agent) ? old : agent
-    })
-    const allSame =
-      mergedAgents.length === (previous.agents ?? []).length &&
-      mergedAgents.every((entry: Any, index: number) => entry === previous.agents[index])
-    if (allSame && previous.version === next.version) return previous
-    return { ...next, agents: mergedAgents }
-  }
-  return next
-}
-
-function mergeRunRefs(previous: Any[], next: Any[]) {
-  const merged = next.map((run: Any) => {
-    const old = previous.find((entry) => entry?.runID === run?.runID)
-    return old && sameJson(old, run) ? old : run
-  })
-  const allSame = merged.length === previous.length && merged.every((entry, index) => entry === previous[index])
-  return allSame ? previous : merged
-}
-
-function fmtDuration(ms: number) {
-  const total = Math.max(0, Math.round(ms / 1000))
-  if (total < 60) return `${total}s`
-  const minutes = Math.floor(total / 60)
-  const seconds = total % 60
-  return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`
-}
-
-function runTiming(run: Any) {
-  const now = Date.now()
-  if (run.state === "queued") return `${fmtDuration(now - (run.queuedAt ?? now))} in queue`
-  if (run.state === "running") return `${run.phase ? `${run.phase} · ` : ""}${fmtDuration(now - (run.startedAt ?? run.queuedAt ?? now))}`
-  if (run.endedAt && run.startedAt) return `took ${fmtDuration(run.endedAt - run.startedAt)}`
-  if (run.endedAt && run.queuedAt) return `finished after ${fmtDuration(run.endedAt - run.queuedAt)}`
-  return ""
-}
-
-function failureLabel(kind: unknown) {
-  if (kind === "rate_limit") return "Rate limit / quota"
-  if (kind === "model_unavailable") return "Model unavailable"
-  if (kind === "model_not_found") return "Model not found"
-  return ""
-}
-
-const labelStyle = {
-  "font-size": "12px",
-  opacity: 0.72,
-} as const
-
-function modelLabel(model: Any | null | undefined) {
-  if (!model) return "Session default model"
-  const base = `${model.providerID}/${model.modelID}`
-  return model.variant ? `${base} (${model.variant})` : base
-}
-
-function slugify(value: string) {
-  const slug = value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48)
-  return slug.length > 0 ? slug : "agent"
-}
 
 function client(ctx: Context) {
   return ctx.client.rpc(SUBAGENTS_RPC as any) as any
@@ -174,28 +59,6 @@ function message(error: unknown) {
   return "Something went wrong."
 }
 
-function sessionReuseValue(routing: Any) {
-  if (routing?.sessionReuse === "off" || routing?.sessionReuse === "per-agent") return routing.sessionReuse
-  return routing?.keepSessions === false ? "off" : "per-agent"
-}
-
-function stateLabel(state: string) {
-  if (state === "running") return "Running"
-  if (state === "queued") return "Queued"
-  if (state === "completed" || state === "done") return "Completed"
-  if (state === "failed" || state === "error") return "Failed"
-  if (state === "cancelled") return "Cancelled"
-  return state || "Unknown"
-}
-
-function stateColors(state: string) {
-  if (state === "running") return { border: "rgba(66,133,244,0.55)", background: "rgba(66,133,244,0.14)", color: "inherit" }
-  if (state === "queued") return { border: "rgba(234,179,8,0.55)", background: "rgba(234,179,8,0.14)", color: "inherit" }
-  if (state === "completed" || state === "done") return { border: "rgba(34,197,94,0.55)", background: "rgba(34,197,94,0.14)", color: "inherit" }
-  if (state === "failed" || state === "error") return { border: "rgba(214,69,69,0.55)", background: "rgba(214,69,69,0.14)", color: "inherit" }
-  return { border: "rgba(128,128,128,0.30)", background: "transparent", color: "inherit" }
-}
-
 function Manager(props: { ctx: Context; dialog: DialogHandle }) {
   const ctx = props.ctx
   const rpc = () => client(ctx)
@@ -203,6 +66,7 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
   const [config, setConfig] = createSignal<Any | undefined>(undefined)
   const [runs, setRuns] = createSignal<Any[]>([])
   const [error, setError] = createSignal("")
+  const [configPath, setConfigPath] = createSignal("")
   const [models, setModels] = createSignal<Any[]>([])
   let rootEl: any
 
@@ -238,6 +102,9 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
       const [nextConfig, nextRuns] = await Promise.all([rpc().configGet({}), rpc().runList({})])
       if (nextConfig?.config) {
         setConfig((previous) => mergeConfigRefs(previous, nextConfig.config))
+      }
+      if (typeof nextConfig?.path === "string" && nextConfig.path !== configPath()) {
+        setConfigPath(nextConfig.path)
       }
       const nextError = nextConfig?.error ?? ""
       if (nextError !== error()) setError(nextError)
@@ -454,6 +321,11 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
       <div ref={(el: any) => { rootEl = el }} style={{ display: "flex", "flex-direction": "column", gap: "4px" }}>
         <Show when={error()}>
           <div style={{ color: "var(--danger, #d64545)", "font-size": "13px", padding: "8px 0" }}>{error()}</div>
+        </Show>
+        <Show when={configPath()}>
+          <div style={{ ...labelStyle, "font-family": "ui-monospace, monospace", padding: "2px 0 8px 0" }}>
+            Config: {configPath()}
+          </div>
         </Show>
 
         <div style={{ display: "flex", "align-items": "center", gap: "10px", "flex-wrap": "wrap", padding: "4px 0 12px 0" }}>

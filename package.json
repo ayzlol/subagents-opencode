@@ -49,6 +49,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/run-tests.mjs",
     "build": "tsc --noEmit && node scripts/build-gui.mjs",
     "build:gui": "node scripts/build-gui.mjs",
     "prepublishOnly": "npm run typecheck && npm run build:gui"
@@ -75,8 +76,11 @@
   "devDependencies": {
     "@babel/core": "^7.29.0",
     "@babel/preset-typescript": "^7.27.0",
+    "@opentui/core": "^0.9.12",
+    "@opentui/solid": "^0.9.12",
     "@types/node": "^22.10.0",
     "babel-preset-solid": "^1.9.0",
+    "esbuild": "^0.28.2",
     "solid-js": "^1.9.0",
     "typescript": "^5.9.0"
   },

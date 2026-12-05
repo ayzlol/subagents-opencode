@@ -1,4 +1,4 @@
-import { agentIDFor, type ModelRef, type SubagentConfig, type SubagentsConfig } from "../config/types.js";
+import { agentIDFor, toSdkModel, type SubagentConfig, type SubagentsConfig } from "../config/types.js";
 
 interface AgentEditor {
   get(id: string): unknown;
@@ -14,15 +14,6 @@ interface AgentTransformContext {
 
 export interface AgentRegistrationState {
   registeredIDs: Set<string>;
-}
-
-function toSdkModel(model: ModelRef | null): { providerID: string; id: string; variant?: string } | undefined {
-  if (!model) return undefined;
-  return {
-    providerID: model.providerID,
-    id: model.modelID,
-    ...(model.variant ? { variant: model.variant } : {}),
-  };
 }
 
 export interface PermissionRule {

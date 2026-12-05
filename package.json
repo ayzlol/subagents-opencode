@@ -39,6 +39,7 @@
     "src",
     "dist",
     "installer",
+    "scripts/build-gui.mjs",
     "schema.json",
     "README.md",
     "LICENSE",

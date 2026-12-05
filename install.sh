@@ -254,7 +254,7 @@ install_plugin() {
 
   if [ "$NO_BUILD" -eq 0 ]; then
     if [ "$DRY_RUN" -eq 1 ]; then
-      note "would run npm install --no-audit --no-fund in ${PREFIX_DIR}"
+      note "would run npm install --include=dev --no-audit --no-fund in ${PREFIX_DIR}"
       note "would run npm run build:gui in ${PREFIX_DIR}"
       note "would verify ${PREFIX_DIR}/dist/gui.cjs"
     else

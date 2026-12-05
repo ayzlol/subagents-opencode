@@ -268,6 +268,7 @@ export default Plugin.define({
           if (!currentConfig.agents.some((agent) => agent.id === id)) {
             return { ok: false, error: `Unknown subagent "${id}".` };
           }
+          const cleanup = await runner.removeAgentRuns(id);
           const next = parseConfig({
             ...currentConfig,
             agents: currentConfig.agents.filter((agent) => agent.id !== id),
@@ -276,7 +277,7 @@ export default Plugin.define({
           setCurrentConfig(saved.config, saved.exists);
           await applyCurrentAgents();
           await emitConfigChanged();
-          return { ok: true, config: currentConfig };
+          return { ok: true, config: currentConfig, deletedSessions: cleanup.deletedSessions, cancelledRuns: cleanup.cancelledRuns };
         } catch (error) {
           const payload = configErrorPayload(error);
           return { ok: false, ...payload };
@@ -331,6 +332,9 @@ export default Plugin.define({
           setCurrentConfig(saved.config, saved.exists);
           await applyCurrentAgents();
           runner.kick();
+          if (rec.keepSessions === false) {
+            void runner.cleanupFinishedSessions();
+          }
           await emitConfigChanged();
           return { ok: true, config: currentConfig };
         } catch (error) {
@@ -403,8 +407,8 @@ export default Plugin.define({
 
       async runClear() {
         try {
-          const cleared = runner.clear();
-          return { ok: true, cleared, runs: runner.list() };
+          const { removed, deletedSessions } = runner.clear();
+          return { ok: true, cleared: removed, deletedSessions, runs: runner.list() };
         } catch (error) {
           const payload = configErrorPayload(error);
           return { ok: false, ...payload };

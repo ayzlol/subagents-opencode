@@ -272,7 +272,7 @@ Runs move through `queued → running → completed | failed | cancelled`.
 - With `sessionReuse: "per-agent"` (default), runs reuse one child session per agent scope (`parent + agent`) to avoid session pile-up; reused sessions are not removed on run completion.
 - With `sessionReuse: "off"`, each run creates a new session and finished sessions are removed only when `keepSessions` is `false` (legacy cleanup behavior).
 
-The status panel shows name, model, state, elapsed time, and summary for every run. A footer indicator appears while work is active.
+The status panel shows name, model, state, elapsed time, and summary for every run. A footer indicator appears while work is active. **Clear finished runs** also deletes those runs' sessions (including reuse targets, which are evicted), and deleting a subagent cancels its active runs and deletes all of its sessions. Turning **Keep finished sessions** off deletes existing finished sessions except active per-agent reuse targets.
 
 When a run is started from a session, its child session is attached to that session as a normal OpenCode subagent, so results also arrive as a background result in the parent conversation.
 

@@ -207,3 +207,65 @@ test("actual model is captured from session context when inheriting", async () =
   assert.deepEqual(record.actualModel, { providerID: "opencode", modelID: "ctx-model", variant: "high" });
   await runner.dispose();
 });
+
+test("clear deletes finished runs' sessions but keeps running ones", async () => {
+  const fake = makeHost();
+  const runner = makeRunner(makeConfig([makeAgent("a1"), makeAgent("a2")], { sessionReuse: "off" }), fake);
+  const [first] = runner.start({ task: "one", agentIDs: ["a1"], parentSessionID: "ses_parent" });
+  await tick();
+  fake.releaseAll();
+  await runner.waitAll([first.runID]);
+  const firstSession = runner.list().find((r) => r.runID === first.runID).sessionID;
+  assert.ok(firstSession);
+
+  const [second] = runner.start({ task: "two", agentIDs: ["a2"], parentSessionID: "ses_parent" });
+  await tick();
+  assert.equal(runner.list().find((r) => r.runID === second.runID).state, "running");
+
+  const { removed, deletedSessions } = runner.clear();
+  assert.equal(removed.length, 1);
+  assert.deepEqual(deletedSessions, [firstSession]);
+  await tick();
+  assert.ok(fake.removed.includes(firstSession), "finished run session should be deleted from host");
+  assert.ok(runner.list().some((r) => r.runID === second.runID), "running run must survive clear");
+
+  fake.releaseAll();
+  await runner.waitAll([second.runID]);
+  await runner.dispose();
+});
+
+test("cleanupFinishedSessions keeps the active reuse target", async () => {
+  const fake = makeHost();
+  const runner = makeRunner(makeConfig([makeAgent("coder")]), fake);
+  const [run] = runner.start({ task: "one", agentIDs: ["coder"], parentSessionID: "ses_parent" });
+  await tick();
+  fake.releaseAll();
+  await runner.waitAll([run.runID]);
+  const sid = runner.list()[0].sessionID;
+  const deleted = await runner.cleanupFinishedSessions();
+  assert.deepEqual(deleted, []);
+  assert.ok(!fake.removed.includes(sid), "reuse target session must be kept");
+  await runner.dispose();
+});
+
+test("removeAgentRuns cancels active runs and deletes all of the agent's sessions", async () => {
+  const fake = makeHost();
+  const runner = makeRunner(makeConfig([makeAgent("coder")]), fake);
+  const [first] = runner.start({ task: "one", agentIDs: ["coder"], parentSessionID: "ses_parent" });
+  await tick();
+  fake.releaseAll();
+  await runner.waitAll([first.runID]);
+  const sid = runner.list()[0].sessionID;
+
+  const [second] = runner.start({ task: "two", agentIDs: ["coder"], parentSessionID: "ses_parent" });
+  await tick();
+  assert.equal(runner.list().find((r) => r.runID === second.runID).state, "running");
+
+  const result = await runner.removeAgentRuns("coder");
+  assert.equal(result.cancelledRuns, 1);
+  assert.ok(result.removedRuns >= 2);
+  assert.deepEqual(result.deletedSessions, [sid]);
+  assert.ok(fake.removed.includes(sid), "agent session should be deleted from host");
+  assert.equal(runner.list().filter((r) => r.agentID === "coder").length, 0);
+  await runner.dispose();
+});

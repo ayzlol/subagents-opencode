@@ -234,15 +234,79 @@ export class Runner {
     return { ...record };
   }
 
-  clear(): RunRecord[] {
+  /**
+   * Remove finished runs AND delete their sessions from the host.
+   * Sessions still registered as a per-agent reuse target are evicted
+   * first so the next run creates a fresh session.
+   */
+  clear(): { removed: RunRecord[]; deletedSessions: string[] } {
     const removed: RunRecord[] = [];
+    const deletedSessions: string[] = [];
     for (const [runID, entry] of this.runs) {
       if (!isTerminal(entry.record.state)) continue;
       removed.push({ ...entry.record });
       this.runs.delete(runID);
+      const sid = entry.record.sessionID;
+      if (sid && !deletedSessions.includes(sid)) {
+        deletedSessions.push(sid);
+        this.evictReuseBySession(sid);
+        void this.safeRemoveSession(sid);
+      }
     }
     if (removed.length > 0) void this.emitRunsChanged();
-    return removed;
+    return { removed, deletedSessions };
+  }
+
+  /** Delete sessions of finished runs, keeping any active reuse target. */
+  async cleanupFinishedSessions(): Promise<string[]> {
+    const targets = new Set<string>();
+    for (const value of this.reuseSessions.values()) targets.add(value.sessionID);
+    const deleted: string[] = [];
+    for (const entry of this.runs.values()) {
+      const sid = entry.record.sessionID;
+      if (!sid || !isTerminal(entry.record.state) || targets.has(sid) || deleted.includes(sid)) continue;
+      deleted.push(sid);
+      this.evictReuseBySession(sid);
+      await this.safeRemoveSession(sid);
+    }
+    return deleted;
+  }
+
+  /**
+   * Cancel any active runs of an agent, drop all of its run records, and
+   * delete its sessions (including reuse targets). Used when the agent
+   * itself is deleted so no orphan sessions stay in the sidebar.
+   */
+  async removeAgentRuns(agentID: string): Promise<{ cancelledRuns: number; removedRuns: number; deletedSessions: string[] }> {
+    let cancelledRuns = 0;
+    for (const entry of [...this.runs.values()]) {
+      if (entry.record.agentID !== agentID) continue;
+      if (entry.record.state === "queued" || entry.record.state === "running") {
+        await this.cancel(entry.record.runID);
+        cancelledRuns += 1;
+      }
+    }
+    const deletedSessions: string[] = [];
+    let removedRuns = 0;
+    for (const [runID, entry] of [...this.runs.entries()]) {
+      if (entry.record.agentID !== agentID || !isTerminal(entry.record.state)) continue;
+      removedRuns += 1;
+      this.runs.delete(runID);
+      const sid = entry.record.sessionID;
+      if (sid && !deletedSessions.includes(sid)) {
+        deletedSessions.push(sid);
+        this.evictReuseBySession(sid);
+        await this.safeRemoveSession(sid);
+      }
+    }
+    if (removedRuns > 0) void this.emitRunsChanged();
+    return { cancelledRuns, removedRuns, deletedSessions };
+  }
+
+  private evictReuseBySession(sessionID: string): void {
+    for (const [scope, mapped] of this.reuseSessions) {
+      if (mapped.sessionID === sessionID) this.reuseSessions.delete(scope);
+    }
   }
 
   async waitAll(runIDs: string[]): Promise<void> {

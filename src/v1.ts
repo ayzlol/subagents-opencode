@@ -100,7 +100,7 @@ async function server(input: any, options?: Record<string, unknown>): Promise<an
       return { ok: true, runs }
     }
     if (type === "runCancel") { const id = asString(cmd.runID); if (!id) return { ok: false, error: "runID required" }; const run = await runner.cancel(id); await pushState(); return { ok: true, run } }
-    if (type === "runClear") { const removed = runner.clear(); await pushState(); return { ok: true, removed } }
+    if (type === "runClear") { const { removed, deletedSessions } = runner.clear(); await pushState(); return { ok: true, removed, deletedSessions } }
     if (type === "runList") return { ok: true, runs: runner.list(asString(cmd.parentSessionID)) }
     return { ok: false, error: `Unknown command: ${type}` }
   })

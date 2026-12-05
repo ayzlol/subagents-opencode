@@ -203,7 +203,8 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
         toast("Could not delete subagent", result?.error, "error")
         return false
       }
-      toast("Subagent deleted", agent.name, "success")
+      const deletedCount = Array.isArray(result?.deletedSessions) ? result.deletedSessions.length : 0
+      toast("Subagent deleted", deletedCount > 0 ? `${agent.name} · ${deletedCount} session(s) deleted` : agent.name, "success")
       await refresh()
       return true
     } catch (cause) {
@@ -338,6 +339,17 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
     }
   }
 
+  const setKeepSessions = async (enabled: boolean) => {
+    try {
+      const result = await rpc().routingSet({ keepSessions: enabled })
+      if (!result?.ok) return toast("Could not update routing", result?.error, "error")
+      if (!enabled) toast("Finished sessions deleted", "Existing finished sessions were removed.", "success")
+      await refresh()
+    } catch (cause) {
+      toast("Could not update routing", message(cause), "error")
+    }
+  }
+
   const openRunSession = (run: Any) => {
     const sessionID = run.sessionID ? String(run.sessionID) : ""
     if (!sessionID) return
@@ -388,7 +400,7 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
     }
     const confirmed = await ctx.dialogs.confirm({
       title: "Clear finished runs",
-      description: "Remove finished runs from this list? Running tasks will stay.",
+      description: "Remove finished runs and delete their sessions? Running tasks will stay.",
       confirm: "Clear",
     })
     if (!confirmed) return
@@ -658,6 +670,14 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
                 label="Retry once on quota/unavailable"
                 checked={Boolean(routing().retryTransient)}
                 onChange={(checked) => void setRetryTransient(checked)}
+              />
+            </div>
+            <div>
+              <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Finished sessions</div>
+              <ctx.ui.Switch
+                label="Keep finished sessions"
+                checked={routing().keepSessions !== false}
+                onChange={(checked) => void setKeepSessions(checked)}
               />
             </div>
           </div>

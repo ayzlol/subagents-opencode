@@ -46,22 +46,22 @@ function configErrorPayload(error: unknown): { error: string; errors: string[] }
   return { error: errorMessage(error), errors: [errorMessage(error)] };
 }
 
-function normalizeAgentIDs(config: SubagentsConfig, values: string[]): { agentIDs: string[]; errors: string[] } {
-  const agentIDs: string[] = [];
-  const errors: string[] = [];
-  for (const value of values) {
-    const agent = resolveAgent(config, value);
-    if (!agent) {
-      errors.push(`Unknown subagent "${value}".`);
-      continue;
-    }
-    if (!agent.enabled) {
-      errors.push(`Subagent "${agent.id}" is disabled.`);
-      continue;
-    }
-    if (!agentIDs.includes(agent.id)) agentIDs.push(agent.id);
+function listData(result: unknown): any[] {
+  if (Array.isArray(result)) return result;
+  const data = (result as { data?: unknown } | null)?.data;
+  return Array.isArray(data) ? data : [];
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error && error.message.trim() ? error.message : String(error ?? "unknown error");
+}
+
+async function catalogPart(call: () => Promise<unknown>): Promise<{ items: any[]; error?: string }> {
+  try {
+    return { items: listData(await call()) };
+  } catch (error) {
+    return { items: [], error: errorText(error) };
   }
-  return { agentIDs, errors };
 }
 
 export default Plugin.define({
@@ -134,7 +134,7 @@ export default Plugin.define({
         subscribeEvents: (opts) => ctx.event.subscribe({ types: opts.types, signal: opts.signal } as any) as any,
         createSession: async (input) => {
           const s = await (ctx as any).session.create(input);
-          return { id: s.id };
+          return { id: s.id, model: (s as any)?.model };
         },
         getSession: async (input) => {
           try { return await (ctx as any).session.get(input); } catch { return undefined; }
@@ -182,6 +182,68 @@ export default Plugin.define({
           configError = payload.error;
           return { ok: false, ...payload, config: currentConfig, path: store.path, exists: configExists };
         }
+      },
+
+      async catalogGet() {
+        const location = { location: { directory: ctx.location.directory } };
+        const anyCtx = ctx as any;
+        const [skillsPart, mcpPart, pluginsPart, modelsPart] = await Promise.all([
+          catalogPart(() => anyCtx.skill.list(location)),
+          catalogPart(() => anyCtx.mcp.list(location)),
+          catalogPart(() => anyCtx.plugin.list(location)),
+          catalogPart(() => anyCtx.model.list(location)),
+        ]);
+
+        const skills = skillsPart.items
+          .map((item: any) => ({
+            id: String(item?.id ?? item?.name ?? ""),
+            name: String(item?.name ?? item?.id ?? ""),
+            description: String(item?.description ?? ""),
+          }))
+          .filter((item: any) => item.id);
+
+        const mcp = mcpPart.items
+          .map((item: any) => ({
+            name: String(item?.name ?? ""),
+            title: String(item?.title ?? item?.name ?? ""),
+            status: String(item?.status?.status ?? item?.status ?? ""),
+          }))
+          .filter((item: any) => item.name);
+
+        const plugins = pluginsPart.items
+          .map((item: any) => ({
+            id: String(item?.id ?? ""),
+            builtin: item?.source?.type === "builtin",
+            status: String(item?.state?.status ?? ""),
+          }))
+          .filter((item: any) => item.id);
+
+        const models = modelsPart.items
+          .map((item: any) => ({
+            providerID: String(item?.providerID ?? ""),
+            modelID: String(item?.id ?? item?.modelID ?? ""),
+            name: String(item?.name ?? item?.id ?? item?.modelID ?? ""),
+            variants: Array.isArray(item?.variants)
+              ? item.variants.map((variant: any) => String(typeof variant === "string" ? variant : variant?.id ?? "")).filter(Boolean)
+              : [],
+            tools: item?.capabilities?.tools !== false,
+          }))
+          .filter((item: any) => item.providerID && item.modelID);
+
+        const errors: string[] = [];
+        if (skillsPart.error) errors.push(`skills: ${skillsPart.error}`);
+        if (mcpPart.error) errors.push(`mcp: ${mcpPart.error}`);
+        if (pluginsPart.error) errors.push(`plugins: ${pluginsPart.error}`);
+        if (modelsPart.error) errors.push(`models: ${modelsPart.error}`);
+
+        return {
+          ok: errors.length === 0,
+          ...(errors.length > 0 ? { error: errors.join("; "), errors } : {}),
+          skills,
+          mcp,
+          plugins,
+          models,
+        };
       },
 
       async agentSave(input) {
@@ -324,21 +386,45 @@ export default Plugin.define({
             return { ok: false, error: "No subagents were selected for this task." };
           }
 
-          const { agentIDs, errors } = normalizeAgentIDs(currentConfig, requested);
+          const rawEntries: { agent: string; task?: string }[] = [
+            ...asStringArray(rec.agentIDs).map((agent) => ({ agent })),
+            ...assignments.map((assignment) => ({ agent: assignment.agent, task: assignment.task })),
+          ];
+          if (rawEntries.length === 0 && mode === "auto") {
+            const suggestion = suggestRoute(currentConfig, task ?? "");
+            if (suggestion.suggested) rawEntries.push({ agent: suggestion.suggested });
+          }
+          if (rawEntries.length > 16) {
+            return { ok: false, error: "At most 16 subagent runs can be started in one call." };
+          }
+
+          const entries: { agentID: string; task?: string }[] = [];
+          const errors: string[] = [];
+          for (const raw of rawEntries) {
+            const agent = resolveAgent(currentConfig, raw.agent);
+            if (!agent) {
+              const message = `Unknown subagent "${raw.agent}".`;
+              if (!errors.includes(message)) errors.push(message);
+              continue;
+            }
+            if (!agent.enabled) {
+              const message = `Subagent "${agent.id}" is disabled.`;
+              if (!errors.includes(message)) errors.push(message);
+              continue;
+            }
+            entries.push(raw.task ? { agentID: agent.id, task: raw.task } : { agentID: agent.id });
+          }
           if (errors.length > 0) {
             return { ok: false, error: errors.join(" "), errors };
           }
-
-          const tasks: Record<string, string> = {};
-          for (const assignment of assignments) {
-            const agent = resolveAgent(currentConfig, assignment.agent);
-            if (agent) tasks[agent.id] = assignment.task;
+          if (entries.length === 0) {
+            return { ok: false, error: "No subagents were selected for this task." };
           }
 
           const runs = runner.start({
             task: task ?? assignments[0]!.task,
-            agentIDs,
-            ...(Object.keys(tasks).length > 0 ? { tasks } : {}),
+            agentIDs: [...new Set(entries.map((entry) => entry.agentID))],
+            entries,
             ...(parentSessionID ? { parentSessionID } : {}),
           });
           if (runs.length === 0) {
@@ -404,6 +490,30 @@ export default Plugin.define({
       await emitNotice("Subagent policy unavailable", errorMessage(error), "warning");
     }
 
+    // Force every request from a configured subagent session to use that
+    // agent's saved model, even when the session was reused or created with
+    // a different (e.g. default) model.
+    let modelRegistration: { dispose(): Promise<void> | void } | undefined;
+    try {
+      const anyCtx = ctx as any;
+      if (typeof anyCtx.session?.hook === "function") {
+        modelRegistration = (await anyCtx.session.hook("experimental.model.resolve", (input: any) => {
+          const agentID = typeof input?.agent === "string" ? input.agent : "";
+          if (!agentID.startsWith("subagent_")) return;
+          const configID = agentID.slice("subagent_".length);
+          const agent = currentConfig.agents.find((entry) => entry.id === configID);
+          if (!agent || !agent.enabled || !agent.model) return;
+          input.model = {
+            providerID: agent.model.providerID,
+            id: agent.model.modelID,
+            ...(agent.model.variant ? { variant: agent.model.variant } : {}),
+          };
+        })) as { dispose(): Promise<void> | void };
+      }
+    } catch (error) {
+      await emitNotice("Subagent model enforcement unavailable", errorMessage(error), "warning");
+    }
+
     const stopWatching = store.watch(
       (loaded) => {
         void (async () => {
@@ -433,6 +543,7 @@ export default Plugin.define({
       stopWatching();
       runner.dispose();
       void policyRegistration?.dispose();
+      void modelRegistration?.dispose();
       void toolRegistration.dispose().catch(() => undefined);
       void agentRegistration.dispose().catch(() => undefined);
       void rpc.dispose().catch(() => undefined);

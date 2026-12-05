@@ -445,6 +445,7 @@ export async function createAgentFlow(context: MenuContext, deps: MenuDeps): Pro
     model,
     instructions,
     keywords,
+    capabilities: { deniedSkills: [], deniedMcp: [], deniedPlugins: [] },
     createdAt: now,
     updatedAt: now,
   };

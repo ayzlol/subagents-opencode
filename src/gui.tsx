@@ -9,6 +9,7 @@ import type {
   TitlebarItem as TitlebarItemValue,
 } from "@opencode/plugin/gui"
 import { SUBAGENTS_RPC } from "./gui-contract.js"
+import { ROLE_PRESETS } from "./config/defaults.js"
 
 type Any = Record<string, any>
 
@@ -45,14 +46,98 @@ const rowStyle = {
   display: "flex",
   "align-items": "flex-start",
   gap: "12px",
-  padding: "10px 0",
-  "border-bottom": "1px solid rgba(128, 128, 128, 0.16)",
+  padding: "12px",
+  "border-radius": "12px",
+  border: "1px solid rgba(128, 128, 128, 0.22)",
+  "background-color": "rgba(127, 127, 127, 0.05)",
+  "margin-bottom": "8px",
 } as const
 
 const sectionStyle = {
-  padding: "12px 0",
-  "border-top": "1px solid rgba(128, 128, 128, 0.16)",
+  padding: "16px 14px",
+  "border-radius": "14px",
+  border: "1px solid rgba(128, 128, 128, 0.20)",
+  "background-color": "rgba(127, 127, 127, 0.04)",
+  "margin-bottom": "12px",
 } as const
+
+const headingStyle = {
+  "font-weight": 650,
+  "font-size": "15px",
+  "margin-bottom": "4px",
+} as const
+
+const badgeStyle = {
+  display: "inline-flex",
+  "align-items": "center",
+  padding: "1px 8px",
+  "border-radius": "999px",
+  "font-size": "11px",
+  border: "1px solid rgba(128,128,128,0.30)",
+  "white-space": "nowrap",
+} as const
+
+function sameJson(a: unknown, b: unknown) {
+  try {
+    return JSON.stringify(a) === JSON.stringify(b)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Reuse previous object identities when a poll returns equal data. Solid's
+ * <For> keys rows by reference, so fresh objects on every refresh recreated
+ * the list DOM and reset the dialog scroll position to the top.
+ */
+function mergeConfigRefs(previous: Any | undefined, next: Any) {
+  if (!previous) return next
+  if (sameJson(previous.routing, next.routing) && Array.isArray(next.agents)) {
+    const mergedAgents = next.agents.map((agent: Any) => {
+      const old = (previous.agents ?? []).find((entry: Any) => entry?.id === agent?.id)
+      return old && sameJson(old, agent) ? old : agent
+    })
+    const allSame =
+      mergedAgents.length === (previous.agents ?? []).length &&
+      mergedAgents.every((entry: Any, index: number) => entry === previous.agents[index])
+    if (allSame && previous.version === next.version) return previous
+    return { ...next, agents: mergedAgents }
+  }
+  return next
+}
+
+function mergeRunRefs(previous: Any[], next: Any[]) {
+  const merged = next.map((run: Any) => {
+    const old = previous.find((entry) => entry?.runID === run?.runID)
+    return old && sameJson(old, run) ? old : run
+  })
+  const allSame = merged.length === previous.length && merged.every((entry, index) => entry === previous[index])
+  return allSame ? previous : merged
+}
+
+function fmtDuration(ms: number) {
+  const total = Math.max(0, Math.round(ms / 1000))
+  if (total < 60) return `${total}s`
+  const minutes = Math.floor(total / 60)
+  const seconds = total % 60
+  return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`
+}
+
+function runTiming(run: Any) {
+  const now = Date.now()
+  if (run.state === "queued") return `${fmtDuration(now - (run.queuedAt ?? now))} in queue`
+  if (run.state === "running") return `${run.phase ? `${run.phase} · ` : ""}${fmtDuration(now - (run.startedAt ?? run.queuedAt ?? now))}`
+  if (run.endedAt && run.startedAt) return `took ${fmtDuration(run.endedAt - run.startedAt)}`
+  if (run.endedAt && run.queuedAt) return `finished after ${fmtDuration(run.endedAt - run.queuedAt)}`
+  return ""
+}
+
+function failureLabel(kind: unknown) {
+  if (kind === "rate_limit") return "Rate limit / quota"
+  if (kind === "model_unavailable") return "Model unavailable"
+  if (kind === "model_not_found") return "Model not found"
+  return ""
+}
 
 const labelStyle = {
   "font-size": "12px",
@@ -97,10 +182,18 @@ function sessionReuseValue(routing: Any) {
 function stateLabel(state: string) {
   if (state === "running") return "Running"
   if (state === "queued") return "Queued"
-  if (state === "done") return "Done"
-  if (state === "error") return "Error"
+  if (state === "completed" || state === "done") return "Completed"
+  if (state === "failed" || state === "error") return "Failed"
   if (state === "cancelled") return "Cancelled"
   return state || "Unknown"
+}
+
+function stateColors(state: string) {
+  if (state === "running") return { border: "rgba(66,133,244,0.55)", background: "rgba(66,133,244,0.14)", color: "inherit" }
+  if (state === "queued") return { border: "rgba(234,179,8,0.55)", background: "rgba(234,179,8,0.14)", color: "inherit" }
+  if (state === "completed" || state === "done") return { border: "rgba(34,197,94,0.55)", background: "rgba(34,197,94,0.14)", color: "inherit" }
+  if (state === "failed" || state === "error") return { border: "rgba(214,69,69,0.55)", background: "rgba(214,69,69,0.14)", color: "inherit" }
+  return { border: "rgba(128,128,128,0.30)", background: "transparent", color: "inherit" }
 }
 
 function Manager(props: { ctx: Context; dialog: DialogHandle }) {
@@ -110,34 +203,51 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
   const [config, setConfig] = createSignal<Any | undefined>(undefined)
   const [runs, setRuns] = createSignal<Any[]>([])
   const [error, setError] = createSignal("")
-  const [task, setTask] = createSignal("")
-  const [selected, setSelected] = createSignal<string[]>([])
-  const [busy, setBusy] = createSignal(false)
-  const [maxParallel, setMaxParallel] = createSignal("")
-  const [maxTouched, setMaxTouched] = createSignal(false)
-  const [suggestion, setSuggestion] = createSignal<{ id?: string; name?: string; reason?: string } | null>(null)
   const [models, setModels] = createSignal<Any[]>([])
+  let rootEl: any
 
   const agents = createMemo<Any[]>(() => config()?.agents ?? [])
   const enabledAgents = createMemo<Any[]>(() => agents().filter((agent) => agent.enabled))
   const routing = createMemo<Any>(
     () => config()?.routing ?? { mode: "suggest", maxParallel: 2, sessionReuse: "per-agent", management: "manager" },
   )
-  const chosen = createMemo(() => selected().filter((id) => enabledAgents().some((a) => a.id === id)))
+  const runningCount = createMemo(() => runs().filter((run) => run.state === "running").length)
+  const queuedCount = createMemo(() => runs().filter((run) => run.state === "queued").length)
+
+  const captureScroll = (): [any, number][] => {
+    const saved: [any, number][] = []
+    let node: any = rootEl
+    while (node) {
+      if (node.scrollTop > 0 && node.scrollHeight > node.clientHeight) saved.push([node, node.scrollTop])
+      node = node.parentElement ?? undefined
+    }
+    return saved
+  }
+
+  const restoreScroll = (saved: [any, number][]) => {
+    if (saved.length === 0) return
+    const apply = () => { for (const [el, top] of saved) el.scrollTop = top }
+    const raf = (globalThis as any).requestAnimationFrame
+    if (typeof raf === "function") raf(apply)
+    else setTimeout(apply, 0)
+  }
 
   const refresh = async () => {
+    const savedScroll = captureScroll()
     try {
       const [nextConfig, nextRuns] = await Promise.all([rpc().configGet({}), rpc().runList({})])
       if (nextConfig?.config) {
-        setConfig(nextConfig.config)
-        if (!maxTouched()) setMaxParallel(String(nextConfig.config.routing?.maxParallel ?? 2))
+        setConfig((previous) => mergeConfigRefs(previous, nextConfig.config))
       }
-      if (nextConfig?.error) setError(nextConfig.error)
-      else setError("")
-      if (nextRuns?.runs) setRuns(nextRuns.runs)
+      const nextError = nextConfig?.error ?? ""
+      if (nextError !== error()) setError(nextError)
+      if (nextRuns?.runs) {
+        setRuns((previous) => mergeRunRefs(previous, nextRuns.runs))
+      }
     } catch (cause) {
       setError(message(cause))
     }
+    restoreScroll(savedScroll)
   }
 
   const loadModels = async () => {
@@ -148,6 +258,7 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
         providerID: String(m.providerID ?? m.provider ?? ""),
         modelID: String(m.id ?? m.modelID ?? ""),
         name: String(m.name ?? m.id ?? m.modelID ?? ""),
+        variants: Array.isArray(m.variants) ? m.variants.map((v: Any) => String(typeof v === "string" ? v : v?.id ?? "")).filter(Boolean) : [],
       })).filter((m: Any) => m.providerID && m.modelID))
     } catch {}
   }
@@ -204,9 +315,33 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
     try {
       const result = await rpc().agentToggle({ id: agent.id, enabled })
       if (!result?.ok) return toast("Could not update subagent", result?.error, "error")
+      toast(enabled ? "Subagent enabled" : "Subagent disabled", agent.name, "success")
       await refresh()
     } catch (cause) {
       toast("Could not update subagent", message(cause), "error")
+    }
+  }
+
+  const deleteAgent = async (agent: Any) => {
+    const confirmed = await ctx.dialogs.confirm({
+      title: "Delete subagent",
+      description: `Delete "${agent.name}"? This cannot be undone.`,
+      confirm: "Delete",
+      danger: true,
+    })
+    if (!confirmed) return false
+    try {
+      const result = await rpc().agentDelete({ id: agent.id })
+      if (!result?.ok) {
+        toast("Could not delete subagent", result?.error, "error")
+        return false
+      }
+      toast("Subagent deleted", agent.name, "success")
+      await refresh()
+      return true
+    } catch (cause) {
+      toast("Could not delete subagent", message(cause), "error")
+      return false
     }
   }
 
@@ -220,21 +355,7 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
         onDelete={
           agent
             ? async () => {
-                const confirmed = await ctx.dialogs.confirm({
-                  title: "Delete subagent",
-                  description: `Delete "${agent.name}"? This cannot be undone.`,
-                  confirm: "Delete",
-                  danger: true,
-                })
-                if (!confirmed) return
-                try {
-                  const result = await rpc().agentDelete({ id: agent.id })
-                  if (!result?.ok) return toast("Could not delete subagent", result?.error, "error")
-                  dialog.close()
-                  await refresh()
-                } catch (cause) {
-                  toast("Could not delete subagent", message(cause), "error")
-                }
+                if (await deleteAgent(agent)) dialog.close()
               }
             : undefined
         }
@@ -252,21 +373,13 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
     }
   }
 
-  const saveMax = async () => {
-    const raw = maxParallel().trim()
-    if (!raw) return
-    const value = Number.parseInt(raw, 10)
-    if (!Number.isFinite(value)) {
-      toast("Max parallel must be a number", "Use a value from 1 to 16.", "error")
-      setMaxParallel(String(routing().maxParallel ?? 2))
-      return
-    }
-    const next = Math.max(1, Math.min(16, value))
-    setMaxParallel(String(next))
+  const setMaxParallelNow = async (value: string) => {
+    const parsed = Number.parseInt(value, 10)
+    if (!Number.isFinite(parsed)) return
+    const next = Math.max(1, Math.min(16, parsed))
     try {
       const result = await rpc().routingSet({ maxParallel: next })
       if (!result?.ok) return toast("Could not update routing", result?.error, "error")
-      setMaxTouched(false)
       await refresh()
     } catch (cause) {
       toast("Could not update routing", message(cause), "error")
@@ -290,68 +403,6 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
       await refresh()
     } catch (cause) {
       toast("Could not update team style", message(cause), "error")
-    }
-  }
-
-  const toggleSelected = (id: string, checked: boolean) => {
-    setSelected((current) => (checked ? [...new Set([...current, id])] : current.filter((item) => item !== id)))
-  }
-
-  const currentSessionID = () => {
-    try {
-      const mounted = (ctx.sessions as any)?.current?.()
-      if (mounted?.id) return String(mounted.id)
-      const screen = (ctx.screen as any)?.current?.()
-      if (screen?.session?.id) return String(screen.session.id)
-    } catch {}
-    return undefined
-  }
-
-  const run = async (auto: boolean) => {
-    const text = task().trim()
-    if (!text) return
-    if (!auto && chosen().length === 0) {
-      toast("Choose a subagent", "Select at least one enabled subagent, or use Auto-route.", "error")
-      return
-    }
-    setBusy(true)
-    try {
-      const parentSessionID = currentSessionID()
-      const result = await rpc().runStart({
-        task: text,
-        agentIDs: auto ? [] : chosen(),
-        mode: auto ? "auto" : "manual",
-        ...(parentSessionID ? { parentSessionID } : {}),
-      })
-      if (!result?.ok) return toast("Could not start run", result?.error, "error")
-      toast(`Started ${result.runs?.length ?? 0} run${(result.runs?.length ?? 0) === 1 ? "" : "s"}`, undefined, "success")
-      setTask("")
-      setSuggestion(null)
-      await refresh()
-    } catch (cause) {
-      toast("Could not start run", message(cause), "error")
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const suggest = async () => {
-    const text = task().trim()
-    if (!text) return
-    try {
-      const result = await rpc().routeSuggest({ task: text })
-      if (!result?.ok) return toast("Could not route task", result?.error, "error")
-      const match = agents().find((agent) => agent.id === result.suggested)
-      if (match?.enabled) {
-        setSelected([match.id])
-        setSuggestion({ id: match.id, name: match.name, reason: "Selected below. You can change it before running." })
-      } else if (match) {
-        setSuggestion({ id: match.id, name: match.name, reason: "This subagent is currently off. Turn it on before running." })
-      } else {
-        setSuggestion({ reason: "No matching subagent found. Try different keywords or choose one manually." })
-      }
-    } catch (cause) {
-      toast("Could not route task", message(cause), "error")
     }
   }
 
@@ -385,7 +436,9 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
     }
   }
 
-  const canAutoRoute = () => Boolean(task().trim()) && routing().mode !== "off" && enabledAgents().length > 0
+
+  const queuePosition = (runID: string) =>
+    runs().filter((run) => run.state === "queued").findIndex((run) => run.runID === runID) + 1
 
   return (
     <ctx.ui.Dialog
@@ -398,34 +451,35 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
         </ctx.ui.Button>
       }
     >
-      <div style={{ display: "flex", "flex-direction": "column", gap: "4px" }}>
+      <div ref={(el: any) => { rootEl = el }} style={{ display: "flex", "flex-direction": "column", gap: "4px" }}>
         <Show when={error()}>
           <div style={{ color: "var(--danger, #d64545)", "font-size": "13px", padding: "8px 0" }}>{error()}</div>
         </Show>
 
-        <div style={{ display: "flex", "align-items": "center", gap: "10px", "flex-wrap": "wrap", padding: "4px 0 10px 0" }}>
+        <div style={{ display: "flex", "align-items": "center", gap: "10px", "flex-wrap": "wrap", padding: "4px 0 12px 0" }}>
           <ctx.ui.Button variant="contrast" icon="plus" onClick={() => openForm(null)}>
             Add subagent
           </ctx.ui.Button>
           <ctx.ui.Button icon="refresh" onClick={() => void refresh()}>
             Refresh
           </ctx.ui.Button>
-          <span style={{ opacity: 0.65, "font-size": "13px" }}>
-            {agents().length} total · {enabledAgents().length} enabled
-          </span>
+          <span style={badgeStyle}>{agents().length} total</span>
+          <span style={badgeStyle}>{enabledAgents().length} enabled</span>
+          <span style={{ ...badgeStyle, ...stateColors("running") }}>{runningCount()} running</span>
+          <span style={{ ...badgeStyle, ...stateColors("queued") }}>{queuedCount()} queued</span>
         </div>
 
         <div style={sectionStyle}>
-          <div style={{ "font-weight": 600, "margin-bottom": "4px" }}>Agents</div>
-          <div style={labelStyle}>Turn an agent on to make it available. Use Edit to change its model or instructions.</div>
+          <div style={headingStyle}>Agents</div>
+          <div style={labelStyle}>Off agents cannot run. Edit changes model, role, rules, and capabilities. Delete removes the agent for good.</div>
           <Show
             when={agents().length > 0}
             fallback={<div style={{ opacity: 0.65, padding: "12px 0" }}>No subagents yet. Add one to get started.</div>}
           >
-            <div style={{ "margin-top": "6px" }}>
+            <div style={{ "margin-top": "10px" }}>
               <For each={agents()}>
                 {(agent) => (
-                  <div style={rowStyle}>
+                  <div style={{ ...rowStyle, opacity: agent.enabled ? 1 : 0.62 }}>
                     <div style={{ "padding-top": "2px" }}>
                       <ctx.ui.Switch
                         label={`Enable ${agent.name}`}
@@ -436,24 +490,35 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
                     </div>
                     <div style={{ flex: 1, "min-width": 0 }}>
                       <div style={{ display: "flex", gap: "8px", "align-items": "center", "flex-wrap": "wrap" }}>
-                        <span style={{ "font-weight": 600 }}>{agent.name}</span>
-                        <span style={{ ...labelStyle, opacity: agent.enabled ? 0.75 : 0.5 }}>
+                        <span style={{ "font-weight": 650, "font-size": "15px" }}>{agent.name}</span>
+                        <span style={badgeStyle}>{agent.role}</span>
+                        <span style={{ ...badgeStyle, ...(agent.enabled ? stateColors("completed") : stateColors("failed")) }}>
                           {agent.enabled ? "Enabled" : "Off"}
                         </span>
                       </div>
-                      <div style={{ opacity: 0.68, "font-size": "12px", "margin-top": "3px" }}>
-                        {agent.role} · {modelLabel(agent.model)}
+                      <div style={{ "font-size": "12px", "margin-top": "4px" }}>
+                        <span style={{ opacity: 0.62 }}>Model: </span>
+                        <strong>{modelLabel(agent.model)}</strong>
+                        <span style={{ opacity: 0.5, "margin-left": "8px", "font-family": "ui-monospace, monospace" }}>subagent_{agent.id}</span>
                       </div>
                       <Show when={agent.description}>
-                        <div style={{ opacity: 0.6, "font-size": "12px", "margin-top": "2px" }}>{agent.description}</div>
+                        <div style={{ opacity: 0.68, "font-size": "12px", "margin-top": "3px" }}>{agent.description}</div>
+                      </Show>
+                      <Show when={(agent.capabilities?.deniedSkills?.length ?? 0) + (agent.capabilities?.deniedMcp?.length ?? 0) + (agent.capabilities?.deniedPlugins?.length ?? 0) > 0}>
+                        <div style={{ opacity: 0.72, "font-size": "12px", "margin-top": "3px" }}>
+                          Blocked:
+                          {(agent.capabilities?.deniedSkills?.length ?? 0) > 0 ? ` ${(agent.capabilities.deniedSkills ?? []).join(", ")} (skills)` : ""}
+                          {(agent.capabilities?.deniedMcp?.length ?? 0) > 0 ? ` ${(agent.capabilities.deniedMcp ?? []).join(", ")} (MCP)` : ""}
+                          {(agent.capabilities?.deniedPlugins?.length ?? 0) > 0 ? ` ${(agent.capabilities.deniedPlugins ?? []).join(", ")} (plugins)` : ""}
+                        </div>
                       </Show>
                       <Show when={lastModelFailure(agent.id)}>
                         {(run: any) => {
                           const suggested = suggestFreeModel(agent.model ?? {})
                           return (
-                            <div style={{ "margin-top": "6px", padding: "6px 8px", "border-radius": "6px", border: "1px solid rgba(214,69,69,0.35)", "background-color": "rgba(214,69,69,0.08)", "font-size": "12px" }}>
+                            <div style={{ "margin-top": "6px", padding: "6px 8px", "border-radius": "8px", border: "1px solid rgba(214,69,69,0.35)", "background-color": "rgba(214,69,69,0.08)", "font-size": "12px" }}>
                               <div style={{ color: "var(--danger, #d64545)" }}>
-                                Model issue ({run().failureKind}): {(run().error || "run failed").slice(0, 140)}
+                                Model issue ({failureLabel(run().failureKind) || run().failureKind}): {(run().error || "run failed").slice(0, 140)}
                               </div>
                               <div style={{ display: "flex", gap: "8px", "align-items": "center", "margin-top": "6px", "flex-wrap": "wrap" }}>
                                 <Show when={suggested} fallback={<span style={{ opacity: 0.7 }}>No free alternative found in model list. Open Edit to change model.</span>}>
@@ -471,9 +536,12 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
                         }}
                       </Show>
                     </div>
-                    <div style={{ "padding-top": "2px" }}>
+                    <div style={{ "padding-top": "2px", display: "flex", "flex-direction": "column", gap: "6px" }}>
                       <ctx.ui.Button size="small" onClick={() => openForm(agent)}>
                         Edit
+                      </ctx.ui.Button>
+                      <ctx.ui.Button size="small" variant="danger" onClick={() => void deleteAgent(agent)}>
+                        Delete
                       </ctx.ui.Button>
                     </div>
                   </div>
@@ -484,7 +552,7 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
         </div>
 
         <div style={sectionStyle}>
-          <div style={{ "font-weight": 600, "margin-bottom": "4px" }}>Routing</div>
+          <div style={headingStyle}>Routing</div>
           <div style={labelStyle}>How subagents are picked, how the assistant works with them, and how their sessions are reused.</div>
           <div style={{ ...labelStyle, "margin-top": "4px" }}>Manager plans and verifies; Cowork works alongside the team; Split gives each agent its own subtask.</div>
           <div style={{ display: "grid", "grid-template-columns": "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px", "margin-top": "10px", "align-items": "end" }}>
@@ -518,132 +586,63 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
               ]}
               onChange={(value) => void setSessionReuse(value)}
             />
-            <label style={{ display: "flex", "flex-direction": "column", gap: "4px", "font-size": "13px" }}>
-              <span style={{ opacity: 0.75 }}>Max parallel runs</span>
-              <input
-                type="number"
-                min="1"
-                max="16"
-                value={maxParallel()}
-                onInput={(e) => { setMaxTouched(true); setMaxParallel(e.currentTarget.value) }}
-                onBlur={() => { if (maxTouched()) void saveMax() }}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void saveMax() } }}
-                style={{
-                  width: "100%",
-                  padding: "8px",
-                  "border-radius": "6px",
-                  border: "1px solid rgba(128,128,128,0.35)",
-                  "background-color": "rgba(127,127,127,0.08)",
-                  color: "inherit",
-                  font: "inherit",
-                }}
-              />
-              <span style={labelStyle}>Applies when you leave the field. 1 to 16.</span>
-            </label>
-          </div>
-        </div>
-
-        <div style={sectionStyle}>
-          <div style={{ "font-weight": 600, "margin-bottom": "4px" }}>Run a task</div>
-          <div style={labelStyle}>Write the task, then either pick agents yourself or let routing choose.</div>
-          <div style={{ "margin-top": "10px" }}>
-            <ctx.ui.TextInput
-              label="Task"
-              placeholder="Describe what you want done"
-              value={task()}
-              onInput={(value) => { setTask(value); setSuggestion(null) }}
+            <ctx.ui.Select
+              label="Max parallel runs"
+              value={String(routing().maxParallel ?? 2)}
+              options={Array.from({ length: 16 }, (_, i) => ({ value: String(i + 1), label: i + 1 === 16 ? "16 (max)" : String(i + 1) }))}
+              onChange={(value) => void setMaxParallelNow(value)}
             />
           </div>
-
-          <div style={{ "margin-top": "12px" }}>
-            <div style={{ "font-size": "13px", "font-weight": 600, "margin-bottom": "6px" }}>Choose subagents (for manual run)</div>
-            <Show when={enabledAgents().length > 0} fallback={<div style={labelStyle}>No enabled subagents. Turn one on above first.</div>}>
-              <div style={{ display: "flex", "flex-wrap": "wrap", gap: "8px 14px" }}>
-                <For each={enabledAgents()}>
-                  {(agent) => (
-                    <label style={{ display: "inline-flex", "align-items": "center", gap: "8px", "font-size": "13px", cursor: "pointer" }}>
-                      <input
-                        type="checkbox"
-                        checked={chosen().includes(agent.id)}
-                        onChange={(e) => toggleSelected(agent.id, e.currentTarget.checked)}
-                        style={{ width: "15px", height: "15px" }}
-                      />
-                      <span>{agent.name}</span>
-                    </label>
-                  )}
-                </For>
-              </div>
-            </Show>
-            <Show when={suggestion()}>
-              {(item: () => { id?: string; name?: string; reason?: string }) => (
-                <div style={{ "margin-top": "8px", "font-size": "12px", opacity: 0.8 }}>
-                  <Show when={item().name} fallback={<span>{item().reason}</span>}>
-                    <span>Suggested: <strong>{item().name}</strong>. {item().reason}</span>
-                  </Show>
-                </div>
-              )}
-            </Show>
-          </div>
-
-          <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap", "margin-top": "12px", "align-items": "center" }}>
-            <ctx.ui.Button
-              variant="contrast"
-              disabled={!task().trim() || chosen().length === 0}
-              busy={busy()}
-              onClick={() => void run(false)}
-            >
-              Run selected
-            </ctx.ui.Button>
-            <ctx.ui.Button disabled={!canAutoRoute()} busy={busy()} onClick={() => void run(true)}>
-              Auto-route
-            </ctx.ui.Button>
-            <ctx.ui.Button disabled={!task().trim() || enabledAgents().length === 0} onClick={() => void suggest()}>
-              Suggest
-            </ctx.ui.Button>
-            <Show when={routing().mode === "off"}>
-              <span style={labelStyle}>Auto-route is off in Routing mode.</span>
-            </Show>
-          </div>
+          <div style={{ ...labelStyle, "margin-top": "6px" }}>Extra runs wait in queue until a slot frees. Runs start from chat with your team style.</div>
         </div>
 
         <div style={sectionStyle}>
           <div style={{ display: "flex", "align-items": "center", gap: "8px", "margin-bottom": "4px", "flex-wrap": "wrap" }}>
-            <div style={{ "font-weight": 600 }}>Recent runs</div>
+            <div style={headingStyle}>Recent runs</div>
+            <span style={{ ...badgeStyle, ...stateColors("running") }}>{runningCount()} running</span>
+            <span style={{ ...badgeStyle, ...stateColors("queued") }}>{queuedCount()} queued</span>
             <ctx.ui.Button size="small" onClick={() => void clearRuns()}>
               Clear finished runs
             </ctx.ui.Button>
           </div>
-          <div style={labelStyle}>See what each subagent is doing. Running tasks can be cancelled.</div>
+          <div style={labelStyle}>Live session status. Running tasks can be cancelled.</div>
           <Show when={runs().length > 0} fallback={<div style={{ opacity: 0.65, padding: "12px 0" }}>No runs yet.</div>}>
-            <div style={{ "margin-top": "6px" }}>
+            <div style={{ "margin-top": "10px" }}>
               <For each={runs().slice(-12).reverse()}>
                 {(run) => (
                   <div style={rowStyle}>
                     <div style={{ flex: 1, "min-width": 0 }}>
                       <div style={{ display: "flex", gap: "8px", "align-items": "center", "flex-wrap": "wrap" }}>
                         <strong style={{ "font-size": "13px" }}>{run.agentName}</strong>
-                        <span style={{
-                          padding: "1px 8px",
-                          "border-radius": "999px",
-                          "font-size": "11px",
-                          border: "1px solid rgba(128,128,128,0.28)",
-                          background: run.state === "running" ? "rgba(127,127,127,0.12)" : "transparent",
-                          opacity: run.state === "running" || run.state === "queued" ? 1 : 0.72,
-                        }}>{stateLabel(String(run.state ?? ""))}</span>
-                        <span style={{ opacity: 0.58, "font-size": "11px" }}>{modelLabel(run.model)}</span>
+                        <span style={{ ...badgeStyle, ...stateColors(String(run.state ?? "")) }}>{stateLabel(String(run.state ?? ""))}</span>
+                        <span style={{ opacity: 0.7, "font-size": "11px" }}>{runTiming(run)}</span>
+                        <Show when={run.state === "queued"}>
+                          <span style={{ opacity: 0.7, "font-size": "11px" }}>Queue #{queuePosition(run.runID)}</span>
+                        </Show>
                       </div>
-                      <div style={{ opacity: 0.78, "font-size": "12px", "margin-top": "4px" }}>
-                        {run.task}
+                      <div style={{ opacity: 0.82, "font-size": "12px", "margin-top": "4px" }}>
+                        <span style={{ opacity: 0.62 }}>Model: </span>
+                        {modelLabel(run.actualModel ?? run.model)}
+                        <Show when={run.model && run.actualModel && !sameJson(run.model, run.actualModel)}>
+                          <span style={{ color: "var(--danger, #d64545)", "margin-left": "6px" }}>configured {modelLabel(run.model)}</span>
+                        </Show>
                       </div>
-                      <div style={{ opacity: 0.66, "font-size": "12px", "margin-top": "3px", "white-space": "pre-wrap" }}>
+                      <div style={{ opacity: 0.78, "font-size": "12px", "margin-top": "4px" }}>{run.task}</div>
+                      <div style={{ opacity: 0.7, "font-size": "12px", "margin-top": "3px", "white-space": "pre-wrap" }}>
                         {run.error
-                          ? `Problem: ${run.error}`
+                          ? `Problem${failureLabel(run.failureKind) ? ` (${failureLabel(run.failureKind)})` : ""}: ${run.error}`
                           : run.state === "running"
-                            ? (run.summary ? `Working: ${run.summary}` : "Working...")
+                            ? (run.summary ? `Working: ${run.summary}` : (run.phase ?? "Working..."))
                             : run.state === "queued"
                               ? "Waiting in queue"
                               : (run.summary || "Finished")}
                       </div>
+                      <Show when={run.sessionID || run.groupID}>
+                        <div style={{ opacity: 0.55, "font-size": "11px", "margin-top": "3px", "font-family": "ui-monospace, monospace" }}>
+                          {run.sessionID ? `Session ${String(run.sessionID).slice(0, 22)}…` : ""}
+                          {run.groupID ? ` · Team ${run.groupID}` : ""}
+                        </div>
+                      </Show>
                     </div>
                     <Show when={run.state === "queued" || run.state === "running"}>
                       <div style={{ "padding-top": "2px" }}>
@@ -662,6 +661,7 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
     </ctx.ui.Dialog>
   )
 }
+
 
 function AgentForm(props: {
   ctx: Context
@@ -692,22 +692,36 @@ function AgentForm(props: {
       ? `${existing.model.providerID}/${existing.model.modelID}`
       : "",
   )
+  const [deniedSkills, setDeniedSkills] = createSignal<string[]>([...(existing?.capabilities?.deniedSkills ?? [])])
+  const [deniedMcp, setDeniedMcp] = createSignal<string[]>([...(existing?.capabilities?.deniedMcp ?? [])])
+  const [deniedPlugins, setDeniedPlugins] = createSignal<string[]>([...(existing?.capabilities?.deniedPlugins ?? [])])
+  const [catalogSkills, setCatalogSkills] = createSignal<Any[]>([])
+  const [catalogMcp, setCatalogMcp] = createSignal<Any[]>([])
+  const [catalogPlugins, setCatalogPlugins] = createSignal<Any[]>([])
+  const [catalogError, setCatalogError] = createSignal("")
+  const [capQuery, setCapQuery] = createSignal("")
+
+  const normalizeModels = (list: Any[]) =>
+    list
+      .map((m: Any) => ({
+        providerID: String(m.providerID ?? m.provider ?? ""),
+        modelID: String(m.id ?? m.modelID ?? ""),
+        name: String(m.name ?? m.id ?? m.modelID ?? ""),
+        variants: Array.isArray(m.variants)
+          ? m.variants.map((v: Any) => String(typeof v === "string" ? v : v?.id ?? "")).filter(Boolean)
+          : [],
+      }))
+      .filter((m: Any) => m.providerID && m.modelID)
+      .sort((a: Any, b: Any) => {
+        const provider = a.providerID.localeCompare(b.providerID)
+        return provider !== 0 ? provider : a.name.localeCompare(b.name)
+      })
 
   const loadModels = async () => {
     try {
       const result: any = await (ctx.client as any).model?.list?.({})
       const list = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : []
-      const normalized = list
-        .map((m: Any) => ({
-          providerID: String(m.providerID ?? m.provider ?? ""),
-          modelID: String(m.id ?? m.modelID ?? ""),
-          name: String(m.name ?? m.id ?? m.modelID ?? ""),
-        }))
-        .filter((m: Any) => m.providerID && m.modelID)
-        .sort((a: Any, b: Any) => {
-          const p = a.providerID.localeCompare(b.providerID)
-          return p !== 0 ? p : a.name.localeCompare(b.name)
-        })
+      const normalized = normalizeModels(list)
       setModels(normalized)
       const val = providerID().trim() && modelID().trim() ? `${providerID().trim()}/${modelID().trim()}` : ""
       setModelPick(val)
@@ -717,7 +731,56 @@ function AgentForm(props: {
     }
   }
 
-  onMount(() => { void loadModels() })
+  const loadCatalog = async () => {
+    try {
+      const result: any = await rpc().catalogGet({})
+      if (Array.isArray(result?.skills)) setCatalogSkills(result.skills)
+      if (Array.isArray(result?.mcp)) setCatalogMcp(result.mcp)
+      if (Array.isArray(result?.plugins)) {
+        setCatalogPlugins(result.plugins.filter((plugin: Any) => !plugin.builtin))
+      }
+      if (Array.isArray(result?.models) && result.models.length > 0) {
+        setModels(normalizeModels(result.models))
+        const val = providerID().trim() && modelID().trim() ? `${providerID().trim()}/${modelID().trim()}` : ""
+        setModelPick(val)
+      } else {
+        await loadModels()
+      }
+      if (result?.error) setCatalogError(String(result.error))
+    } catch {
+      await loadModels()
+    }
+  }
+
+  onMount(() => { void loadCatalog() })
+
+  const selectedModelInfo = createMemo(() => {
+    const p = providerID().trim()
+    const m = modelID().trim()
+    if (!p || !m) return undefined
+    return models().find((entry: Any) => entry.providerID === p && entry.modelID === m)
+  })
+
+  const variantOptions = createMemo(() => {
+    const info = selectedModelInfo()
+    const list: string[] = [...(info?.variants ?? [])]
+    const current = variant().trim()
+    if (current && !list.includes(current)) list.unshift(current)
+    return list
+  })
+
+  const applyPreset = () => {
+    const preset = ROLE_PRESETS[role() as keyof typeof ROLE_PRESETS]
+    if (!preset) return
+    setDescription(preset.description)
+    setInstructions(preset.instructions)
+    setKeywords(preset.keywords.join(", "))
+  }
+
+  const toggleDenied = (setter: (value: string[]) => void, current: () => string[], key: string, allowed: boolean) => {
+    const list = current()
+    setter(allowed ? list.filter((entry) => entry !== key) : [...new Set([...list, key])])
+  }
 
   const modelValue = () => {
     const p = providerID().trim()
@@ -757,12 +820,19 @@ function AgentForm(props: {
     if (!value) {
       setProviderID("")
       setModelID("")
+      setVariant("")
       return
     }
     const idx = value.indexOf("/")
     if (idx <= 0) return
-    setProviderID(value.slice(0, idx))
-    setModelID(value.slice(idx + 1))
+    const nextProvider = value.slice(0, idx)
+    const nextModel = value.slice(idx + 1)
+    setProviderID(nextProvider)
+    setModelID(nextModel)
+    const info = models().find((entry: Any) => entry.providerID === nextProvider && entry.modelID === nextModel)
+    const variants: string[] = info?.variants ?? []
+    const current = variant().trim()
+    if (current && variants.length > 0 && !variants.includes(current)) setVariant("")
   }
 
   const save = async () => {
@@ -791,6 +861,11 @@ function AgentForm(props: {
         .split(",")
         .map((item) => item.trim())
         .filter(Boolean),
+      capabilities: {
+        deniedSkills: [...deniedSkills()],
+        deniedMcp: [...deniedMcp()],
+        deniedPlugins: [...deniedPlugins()],
+      },
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
@@ -812,6 +887,38 @@ function AgentForm(props: {
       setSaving(false)
     }
   }
+
+  const capInputStyle = {
+    width: "100%", padding: "8px", "border-radius": "6px",
+    border: "1px solid rgba(128,128,128,0.35)", "background-color": "rgba(127,127,127,0.08)",
+    color: "inherit", font: "inherit",
+  } as const
+
+  const filteredSkills = createMemo(() => {
+    const q = capQuery().trim().toLowerCase()
+    const all = catalogSkills()
+    return q ? all.filter((s: Any) => `${s.id} ${s.name} ${s.description}`.toLowerCase().includes(q)) : all
+  })
+  const filteredMcp = createMemo(() => {
+    const q = capQuery().trim().toLowerCase()
+    const all = catalogMcp()
+    return q ? all.filter((s: Any) => `${s.name} ${s.title} ${s.status}`.toLowerCase().includes(q)) : all
+  })
+  const filteredPlugins = createMemo(() => {
+    const q = capQuery().trim().toLowerCase()
+    const all = catalogPlugins()
+    return q ? all.filter((s: Any) => `${s.id} ${s.status}`.toLowerCase().includes(q)) : all
+  })
+
+  const capabilityGroup = (title: string, hint: string, children: any) => (
+    <div style={{ "margin-top": "10px" }}>
+      <div style={{ "font-size": "13px", "font-weight": 600 }}>{title}</div>
+      <div style={labelStyle}>{hint}</div>
+      <div style={{ "margin-top": "6px", "max-height": "180px", overflow: "auto", border: "1px solid rgba(128,128,128,0.20)", "border-radius": "8px", padding: "8px 10px" }}>
+        {children}
+      </div>
+    </div>
+  )
 
   return (
     <ctx.ui.Dialog
@@ -835,127 +942,244 @@ function AgentForm(props: {
         </div>
       }
     >
-      <div style={{ display: "flex", "flex-direction": "column", gap: "10px" }}>
+      <div style={{ display: "flex", "flex-direction": "column", gap: "14px" }}>
         <Show when={error()}>
           <div style={{ color: "var(--danger, #d64545)", "font-size": "13px" }}>{error()}</div>
         </Show>
-        <ctx.ui.TextInput label="Name" value={name()} onInput={setName} autofocus />
-        <ctx.ui.TextInput
-          label="Description"
-          placeholder="What this subagent is for (e.g. debug, design, docs)"
-          value={description()}
-          onInput={setDescription}
-        />
-        <ctx.ui.Select
-          label="Role"
-          value={role()}
-          options={ROLES.map((value) => ({ value, label: value }))}
-          onChange={setRole}
-        />
 
-        <div style={{ display: "flex", "flex-direction": "column", gap: "6px" }}>
-          <div style={{ "font-size": "13px", "font-weight": 600 }}>Model</div>
-          <div style={{ "font-size": "12px", opacity: 0.7 }}>
-            Pick a model from your configured providers (like OpenCode model picker).
+        <div>
+          <div style={headingStyle}>Identity</div>
+          <div style={{ display: "flex", "flex-direction": "column", gap: "10px", "margin-top": "8px" }}>
+            <ctx.ui.TextInput label="Name" value={name()} onInput={setName} autofocus />
+            <ctx.ui.TextInput
+              label="Description"
+              placeholder="What this subagent is for (e.g. debug, design, docs)"
+              value={description()}
+              onInput={setDescription}
+            />
           </div>
-          <input
-            value={modelQuery()}
-            onInput={(e) => setModelQuery(e.currentTarget.value)}
-            placeholder="Filter models (gemini, deepseek, nemotron, ...)"
-            style={{
-              width: "100%", padding: "8px", "border-radius": "6px",
-              border: "1px solid rgba(128,128,128,0.35)", "background-color": "rgba(127,127,127,0.08)",
-              color: "inherit", font: "inherit",
-            }}
-          />
-          <select
-            value={modelPick()}
-            onChange={(e) => pickModel(e.currentTarget.value)}
-            size={8}
-            style={{
-              width: "100%",
-              padding: "4px",
-              "border-radius": "6px",
-              border: "1px solid rgba(128,128,128,0.35)",
-              "background-color": "rgba(127,127,127,0.08)",
-              color: "inherit",
-              font: "inherit",
-              "min-height": "180px",
-            }}
-          >
-            <option value="">Session default (inherit)</option>
-            <For each={filteredModels()}>
-              {(m: Any) => {
-                const val = `${m.providerID}/${m.modelID}`
-                const label = m.manual
-                  ? `${m.providerID} / ${m.modelID} (manual entry)`
-                  : `${m.providerID} / ${m.name}  (${m.modelID})`
-                return <option value={val}>{label}</option>
-              }}
-            </For>
-          </select>
-          <div style={{ "font-size": "12px", opacity: 0.75 }}>
-            Selected: <strong>{modelValue() || "Session default (inherit)"}</strong>
-            {" · "}
-            {models().length ? `${filteredModels().length}/${models().length} shown` : (modelsError() ? "Model list unavailable" : "Loading models...")}
-          </div>
-          <Show when={modelsError()}>
-            <div style={{ "font-size": "12px", color: "var(--danger, #d64545)" }}>{modelsError()}</div>
-          </Show>
         </div>
 
-        <details>
-          <summary style={{ cursor: "pointer", "font-size": "13px", opacity: 0.75 }}>Manual model entry (fallback)</summary>
-          <div style={{ ...labelStyle, "margin-top": "8px" }}>
-            Use this only if your model does not appear in the list. The selected model above updates from these fields.
-          </div>
-          <div style={{ display: "flex", gap: "10px", "flex-wrap": "wrap", "margin-top": "8px" }}>
-            <div style={{ flex: 1, "min-width": "160px" }}>
-              <ctx.ui.TextInput
-                label="Provider ID"
-                placeholder="providerID"
-                value={providerID()}
-                onInput={(v) => { setProviderID(v); syncPick(v, modelID()) }}
+        <div>
+          <div style={headingStyle}>Role &amp; rules</div>
+          <Show when={ROLE_PRESETS[role() as keyof typeof ROLE_PRESETS]?.description}>
+            <div style={labelStyle}>{ROLE_PRESETS[role() as keyof typeof ROLE_PRESETS]?.description}</div>
+          </Show>
+          <div style={{ display: "flex", gap: "10px", "align-items": "end", "flex-wrap": "wrap", "margin-top": "8px" }}>
+            <div style={{ flex: "1 1 200px" }}>
+              <ctx.ui.Select
+                label="Role"
+                value={role()}
+                options={ROLES.map((value) => ({ value, label: value }))}
+                onChange={setRole}
               />
             </div>
-            <div style={{ flex: 1, "min-width": "160px" }}>
-              <ctx.ui.TextInput
-                label="Model ID"
-                placeholder="modelID"
-                value={modelID()}
-                onInput={(v) => { setModelID(v); syncPick(providerID(), v) }}
-              />
-            </div>
-            <div style={{ width: "130px" }}>
-              <ctx.ui.TextInput label="Variant" placeholder="optional" value={variant()} onInput={setVariant} />
-            </div>
+            <ctx.ui.Button size="small" onClick={applyPreset}>
+              Apply role preset
+            </ctx.ui.Button>
           </div>
-        </details>
+          <label style={{ display: "flex", "flex-direction": "column", gap: "4px", "font-size": "13px", "margin-top": "10px" }}>
+            <span style={{ opacity: 0.75 }}>Rules / instructions for this subagent (system prompt)</span>
+            <textarea
+              value={instructions()}
+              onInput={(event) => setInstructions(event.currentTarget.value)}
+              rows={5}
+              style={{
+                width: "100%",
+                resize: "vertical",
+                padding: "8px",
+                "border-radius": "6px",
+                border: "1px solid rgba(128, 128, 128, 0.3)",
+                "background-color": "rgba(127,127,127,0.05)",
+                color: "inherit",
+                font: "inherit",
+              }}
+            />
+          </label>
+          <div style={{ "margin-top": "10px" }}>
+            <ctx.ui.TextInput
+              label="Keywords (routing hints)"
+              placeholder="comma separated, e.g. debug, error, stacktrace"
+              value={keywords()}
+              onInput={setKeywords}
+            />
+          </div>
+        </div>
 
-        <label style={{ display: "flex", "flex-direction": "column", gap: "4px", "font-size": "13px" }}>
-          <span style={{ opacity: 0.75 }}>Instructions / rules for this subagent</span>
-          <textarea
-            value={instructions()}
-            onInput={(event) => setInstructions(event.currentTarget.value)}
-            rows={5}
-            style={{
-              width: "100%",
-              resize: "vertical",
-              padding: "8px",
-              "border-radius": "6px",
-              border: "1px solid rgba(128, 128, 128, 0.3)",
-              background: "transparent",
-              color: "inherit",
-              font: "inherit",
-            }}
+        <div>
+          <div style={headingStyle}>Model &amp; variant</div>
+          <div style={{ "font-size": "12px", opacity: 0.7 }}>
+            Pick a model from your configured providers. If the model supports variants (low / medium / high …), pick one below — it is saved with the model and used for every run.
+          </div>
+          <div style={{ display: "flex", "flex-direction": "column", gap: "6px", "margin-top": "8px" }}>
+            <input
+              value={modelQuery()}
+              onInput={(e) => setModelQuery(e.currentTarget.value)}
+              placeholder="Filter models (gemini, deepseek, nemotron, ...)"
+              style={capInputStyle}
+            />
+            <select
+              value={modelPick()}
+              onChange={(e) => pickModel(e.currentTarget.value)}
+              size={8}
+              style={{
+                width: "100%",
+                padding: "4px",
+                "border-radius": "6px",
+                border: "1px solid rgba(128,128,128,0.35)",
+                "background-color": "rgba(127,127,127,0.08)",
+                color: "inherit",
+                font: "inherit",
+                "min-height": "180px",
+              }}
+            >
+              <option value="">Session default (inherit)</option>
+              <For each={filteredModels()}>
+                {(m: Any) => {
+                  const val = `${m.providerID}/${m.modelID}`
+                  const label = m.manual
+                    ? `${m.providerID} / ${m.modelID} (manual entry)`
+                    : `${m.providerID} / ${m.name}  (${m.modelID})`
+                  return <option value={val}>{label}</option>
+                }}
+              </For>
+            </select>
+            <div style={{ "font-size": "12px", opacity: 0.75 }}>
+              Selected model: <strong>{modelValue() || "Session default (inherit)"}</strong>
+              {selectedModelInfo()?.name ? <> · {selectedModelInfo()!.name}</> : null}
+              {" · "}
+              {models().length ? `${filteredModels().length}/${models().length} shown` : (modelsError() ? "Model list unavailable" : "Loading models...")}
+            </div>
+            <Show when={modelsError()}>
+              <div style={{ "font-size": "12px", color: "var(--danger, #d64545)" }}>{modelsError()}</div>
+            </Show>
+
+            <Show
+              when={variantOptions().length > 0}
+              fallback={<div style={{ ...labelStyle, "margin-top": "4px" }}>This model has no variants. Variant appears automatically for models that support it.</div>}
+            >
+              <div style={{ "margin-top": "4px" }}>
+                <ctx.ui.Select
+                  label="Variant"
+                  value={variant()}
+                  options={[
+                    { value: "", label: "Model default" },
+                    ...variantOptions().map((entry) => ({ value: entry, label: entry })),
+                  ]}
+                  onChange={(value) => setVariant(value)}
+                />
+              </div>
+            </Show>
+            <div style={{ "font-size": "12px", opacity: 0.75 }}>
+              Will run: <strong>{modelLabel(modelValue() ? { providerID: providerID().trim(), modelID: modelID().trim(), ...(variant().trim() ? { variant: variant().trim() } : {}) } : null)}</strong>
+            </div>
+          </div>
+
+          <details style={{ "margin-top": "8px" }}>
+            <summary style={{ cursor: "pointer", "font-size": "13px", opacity: 0.75 }}>Manual model entry (fallback)</summary>
+            <div style={{ ...labelStyle, "margin-top": "8px" }}>
+              Use this only if your model does not appear in the list. The selected model above updates from these fields.
+            </div>
+            <div style={{ display: "flex", gap: "10px", "flex-wrap": "wrap", "margin-top": "8px" }}>
+              <div style={{ flex: 1, "min-width": "160px" }}>
+                <ctx.ui.TextInput
+                  label="Provider ID"
+                  placeholder="providerID"
+                  value={providerID()}
+                  onInput={(v) => { setProviderID(v); syncPick(v, modelID()) }}
+                />
+              </div>
+              <div style={{ flex: 1, "min-width": "160px" }}>
+                <ctx.ui.TextInput
+                  label="Model ID"
+                  placeholder="modelID"
+                  value={modelID()}
+                  onInput={(v) => { setModelID(v); syncPick(providerID(), v) }}
+                />
+              </div>
+              <div style={{ width: "150px" }}>
+                <ctx.ui.TextInput label="Variant" placeholder="optional" value={variant()} onInput={setVariant} />
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div>
+          <div style={headingStyle}>Capabilities</div>
+          <div style={labelStyle}>Checked items are available to this subagent. Uncheck to block it for this agent only — other agents and the main session are unaffected.</div>
+          <input
+            value={capQuery()}
+            onInput={(e) => setCapQuery(e.currentTarget.value)}
+            placeholder="Filter skills, MCP servers, plugins…"
+            style={{ ...capInputStyle, "margin-top": "8px" }}
           />
-        </label>
-        <ctx.ui.TextInput
-          label="Keywords (routing hints)"
-          placeholder="comma separated, e.g. debug, error, stacktrace"
-          value={keywords()}
-          onInput={setKeywords}
-        />
+          <Show when={catalogError()}>
+            <div style={{ "font-size": "12px", color: "var(--danger, #d64545)", "margin-top": "6px" }}>Catalog: {catalogError()}</div>
+          </Show>
+
+          {capabilityGroup("Skills", "Installed skills this subagent may load.", (
+            <Show when={filteredSkills().length > 0} fallback={<div style={labelStyle}>No skills found.</div>}>
+              <For each={filteredSkills()}>
+                {(skill: Any) => (
+                  <label style={{ display: "flex", gap: "8px", "align-items": "flex-start", padding: "4px 0", cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={!deniedSkills().includes(skill.id)}
+                      onChange={(e) => toggleDenied(setDeniedSkills, deniedSkills, skill.id, e.currentTarget.checked)}
+                      style={{ "margin-top": "2px" }}
+                    />
+                    <span>
+                      <strong style={{ "font-size": "13px" }}>{skill.name || skill.id}</strong>
+                      <span style={{ opacity: 0.55, "font-size": "11px", "margin-left": "6px", "font-family": "ui-monospace, monospace" }}>{skill.id}</span>
+                      <Show when={skill.description}>
+                        <div style={{ opacity: 0.65, "font-size": "12px" }}>{String(skill.description).slice(0, 140)}</div>
+                      </Show>
+                    </span>
+                  </label>
+                )}
+              </For>
+            </Show>
+          ))}
+
+          {capabilityGroup("MCP servers", "Installed MCP servers this subagent may use.", (
+            <Show when={filteredMcp().length > 0} fallback={<div style={labelStyle}>No MCP servers found.</div>}>
+              <For each={filteredMcp()}>
+                {(server: Any) => (
+                  <label style={{ display: "flex", gap: "8px", "align-items": "center", padding: "4px 0", cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={!deniedMcp().includes(server.name)}
+                      onChange={(e) => toggleDenied(setDeniedMcp, deniedMcp, server.name, e.currentTarget.checked)}
+                    />
+                    <span style={{ "font-size": "13px" }}>
+                      <strong>{server.title || server.name}</strong>
+                      <span style={{ opacity: 0.55, "font-size": "11px", "margin-left": "6px", "font-family": "ui-monospace, monospace" }}>{server.name}</span>
+                      <span style={{ opacity: 0.6, "font-size": "11px", "margin-left": "6px" }}>{server.status}</span>
+                    </span>
+                  </label>
+                )}
+              </For>
+            </Show>
+          ))}
+
+          {capabilityGroup("Plugins", "Installed (non-built-in) plugins this subagent may use.", (
+            <Show when={filteredPlugins().length > 0} fallback={<div style={labelStyle}>No installed plugins found.</div>}>
+              <For each={filteredPlugins()}>
+                {(plugin: Any) => (
+                  <label style={{ display: "flex", gap: "8px", "align-items": "center", padding: "4px 0", cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={!deniedPlugins().includes(plugin.id)}
+                      onChange={(e) => toggleDenied(setDeniedPlugins, deniedPlugins, plugin.id, e.currentTarget.checked)}
+                    />
+                    <span style={{ "font-size": "13px", "font-family": "ui-monospace, monospace" }}>{plugin.id}</span>
+                    <span style={{ opacity: 0.6, "font-size": "11px" }}>{plugin.status}</span>
+                  </label>
+                )}
+              </For>
+            </Show>
+          ))}
+        </div>
       </div>
     </ctx.ui.Dialog>
   )

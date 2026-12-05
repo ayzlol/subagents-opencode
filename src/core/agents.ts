@@ -25,6 +25,33 @@ function toSdkModel(model: ModelRef | null): { providerID: string; id: string; v
   };
 }
 
+export interface PermissionRule {
+  action: string;
+  resource: string;
+  effect: "allow" | "deny" | "ask";
+}
+
+/** Deny rules for the skills, MCP servers, and plugins disabled for an agent. */
+export function capabilityPermissionRules(agent: SubagentConfig): PermissionRule[] {
+  const caps = agent.capabilities ?? { deniedSkills: [], deniedMcp: [], deniedPlugins: [] };
+  const rules: PermissionRule[] = [];
+  for (const skill of caps.deniedSkills ?? []) {
+    rules.push({ action: "skill", resource: skill, effect: "deny" });
+    rules.push({ action: "skill.use", resource: skill, effect: "deny" });
+  }
+  for (const server of caps.deniedMcp ?? []) {
+    rules.push({ action: "mcp.use", resource: server, effect: "deny" });
+    rules.push({ action: "mcp", resource: server, effect: "deny" });
+    rules.push({ action: "tool.use", resource: server, effect: "deny" });
+  }
+  for (const plugin of caps.deniedPlugins ?? []) {
+    rules.push({ action: "plugin.use", resource: plugin, effect: "deny" });
+    rules.push({ action: "plugin", resource: plugin, effect: "deny" });
+    rules.push({ action: "tool.use", resource: plugin, effect: "deny" });
+  }
+  return rules;
+}
+
 function applyAgent(draft: Record<string, unknown>, agent: SubagentConfig) {
   draft.name = agent.name;
   draft.description = agent.description;
@@ -32,6 +59,16 @@ function applyAgent(draft: Record<string, unknown>, agent: SubagentConfig) {
   draft.system = agent.instructions;
   draft.hidden = false;
   draft.model = toSdkModel(agent.model);
+
+  const deny = capabilityPermissionRules(agent);
+  if (deny.length > 0) {
+    const existing = Array.isArray(draft.permissions) ? (draft.permissions as PermissionRule[]) : [];
+    // Drop rules we previously appended so repeated reloads stay idempotent.
+    const base = existing.filter(
+      (rule) => !(rule && typeof rule === "object" && (rule as PermissionRule).effect === "deny" && deny.some((next) => next.action === (rule as PermissionRule).action && next.resource === (rule as PermissionRule).resource)),
+    );
+    draft.permissions = [...base, ...deny];
+  }
 }
 
 /**

@@ -69,6 +69,7 @@ export function createAgent(input: {
   model?: SubagentConfig["model"];
   instructions?: string;
   keywords?: string[];
+  capabilities?: SubagentConfig["capabilities"];
 }): SubagentConfig {
   const preset = ROLE_PRESETS[input.role];
   const now = new Date().toISOString();
@@ -81,6 +82,7 @@ export function createAgent(input: {
     model: input.model ?? null,
     instructions: input.instructions ?? preset.instructions,
     keywords: input.keywords ?? [...preset.keywords],
+    capabilities: input.capabilities ?? { deniedSkills: [], deniedMcp: [], deniedPlugins: [] },
     createdAt: now,
     updatedAt: now,
   };

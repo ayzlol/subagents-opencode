@@ -11,8 +11,8 @@ export interface RunnerHost {
     title?: string;
     agent?: string;
     model?: { providerID: string; id: string; variant?: string };
-  }) => Promise<{ id: string }>;
-  getSession: (input: { sessionID: string }) => Promise<{ outcome?: string } | undefined>;
+  }) => Promise<{ id: string; model?: unknown }>;
+  getSession: (input: { sessionID: string }) => Promise<{ outcome?: string; model?: unknown } | undefined>;
   promptSession: (input: { sessionID: string; text: string }) => Promise<void>;
   waitSession: (input: { sessionID: string }) => Promise<void>;
   contextSession: (input: { sessionID: string }) => Promise<unknown>;
@@ -33,6 +33,12 @@ interface StartInput {
   parentSessionID?: string;
   /** Per-agent overrides for the shared task, keyed by agent config id. */
   tasks?: Record<string, string>;
+  /**
+   * One entry per run. Unlike `agentIDs`, entries may repeat an agent with a
+   * different task; repeated agents get dedicated (non-reused) sessions so
+   * they can run in parallel.
+   */
+  entries?: { agentID: string; task?: string }[];
 }
 
 interface InternalRun {
@@ -41,7 +47,11 @@ interface InternalRun {
   settlePromise: Promise<void>;
   resolveSettled: () => void;
   cleaned: boolean;
+  /** True when the same agent appears more than once in one batch. */
+  dedicatedSession: boolean;
 }
+
+const MAX_RETAINED_TERMINAL_RUNS = 200;
 
 const TERMINAL: ReadonlySet<RunState> = new Set(["completed", "failed", "cancelled"]);
 
@@ -80,6 +90,19 @@ function classifyFailure(message: string | undefined): "rate_limit" | "model_una
   return "other";
 }
 
+function normalizeActualModel(value: unknown): ModelRef | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const providerID = typeof record.providerID === "string" ? record.providerID : "";
+  const modelID = typeof record.id === "string" && record.id ? record.id : typeof record.modelID === "string" ? record.modelID : "";
+  if (!providerID || !modelID) return null;
+  return {
+    providerID,
+    modelID,
+    ...(typeof record.variant === "string" && record.variant ? { variant: record.variant } : {}),
+  };
+}
+
 function titleFor(agentName: string, task: string): string {
   const slice = task.replace(/\s+/g, " ").trim().slice(0, 80);
   return `[subagent] ${agentName}: ${slice}`;
@@ -110,10 +133,17 @@ export class Runner {
     if (this.disposed) return [];
     const config = this.getConfig();
     const created: RunRecord[] = [];
-    const groupID = input.agentIDs.length > 1 ? `grp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}` : undefined;
 
-    for (const agentID of input.agentIDs) {
-      const agent = config.agents.find((entry) => entry.id === agentID);
+    const requested: { agentID: string; task: string }[] = input.entries && input.entries.length > 0
+      ? input.entries.map((entry) => ({ agentID: entry.agentID, task: entry.task?.trim() || input.tasks?.[entry.agentID]?.trim() || input.task }))
+      : input.agentIDs.map((agentID) => ({ agentID, task: input.tasks?.[agentID]?.trim() || input.task }));
+
+    const groupID = requested.length > 1 ? `grp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}` : undefined;
+    const counts = new Map<string, number>();
+    for (const item of requested) counts.set(item.agentID, (counts.get(item.agentID) ?? 0) + 1);
+
+    for (const item of requested) {
+      const agent = config.agents.find((entry) => entry.id === item.agentID);
       if (!agent || !agent.enabled) continue;
 
       const runID = `run_${Date.now().toString(36)}_${++this.counter}`;
@@ -122,9 +152,10 @@ export class Runner {
         ...(groupID ? { groupID } : {}),
         agentID: agent.id,
         agentName: agent.name,
-        model: agent.model ?? null,
-        task: input.tasks?.[agent.id]?.trim() || input.task,
+        model: agent.model ? { ...agent.model } : null,
+        task: item.task,
         state: "queued",
+        phase: "waiting for a slot",
         ...(input.parentSessionID ? { parentSessionID: input.parentSessionID } : {}),
         queuedAt: Date.now(),
       };
@@ -134,7 +165,8 @@ export class Runner {
         resolveSettled = resolve;
       });
 
-      this.runs.set(runID, { record, agent, settlePromise, resolveSettled, cleaned: false });
+      const dedicatedSession = (counts.get(agent.id) ?? 0) > 1;
+      this.runs.set(runID, { record, agent, settlePromise, resolveSettled, cleaned: false, dedicatedSession });
       this.queue.push(runID);
       created.push({ ...record });
     }
@@ -257,7 +289,7 @@ export class Runner {
         this.queue.splice(i, 1);
         continue;
       }
-      if (reuseEnabled && this.busyScope(this.reuseScope(entry.record))) {
+      if (reuseEnabled && !entry.dedicatedSession && this.busyScope(this.reuseScope(entry.record))) {
         i += 1;
         continue;
       }
@@ -278,8 +310,12 @@ export class Runner {
         this.setState(entry, "failed", { error: "Subagent is disabled.", endedAt: Date.now() });
         return;
       }
+      // Use the agent's latest saved identity/model, not the queued snapshot.
+      record.agentName = liveAgent.name;
+      record.model = liveAgent.model ? { ...liveAgent.model } : null;
+      this.setPhase(entry, "starting session");
 
-      const reuseEnabled = config.routing.sessionReuse === "per-agent";
+      const reuseEnabled = config.routing.sessionReuse === "per-agent" && !entry.dedicatedSession;
       const scope = this.reuseScope(record);
       const key = this.modelKey(record.model ?? null);
       let sessionID: string | undefined;
@@ -310,9 +346,12 @@ export class Runner {
         sessionID = session.id;
         createdForRun = true;
         reused = false;
+        const actual = normalizeActualModel(session.model);
+        if (actual) record.actualModel = actual;
         if (reuseEnabled && !this.busyScope(scope, record.runID)) {
           this.reuseSessions.set(scope, { sessionID: session.id, modelKey: key });
         }
+        void this.emitRunsChanged();
         return session.id;
       };
 
@@ -326,6 +365,7 @@ export class Runner {
       }
 
       const promptOnce = async () => {
+        this.setPhase(entry, "sending task");
         const siblings = Array.from(this.runs.values())
           .map((e) => e.record)
           .filter((r) => r.groupID && record.groupID && r.groupID === record.groupID && r.runID !== record.runID)
@@ -357,10 +397,14 @@ export class Runner {
       }
 
       if (isTerminal(record.state)) return;
+      this.setPhase(entry, "waiting for reply");
       await this.host.waitSession({ sessionID: sessionID! }).catch(() => undefined);
       if (isTerminal(record.state)) return;
+      this.setPhase(entry, "reading result");
 
       const info = await this.host.getSession({ sessionID: sessionID! }).catch(() => undefined) as any;
+      const infoModel = normalizeActualModel(info?.model);
+      if (infoModel) record.actualModel = infoModel;
       if (info?.outcome === "failed") {
         if (reuseEnabled) {
           this.evictReuse(scope, sessionID);
@@ -419,6 +463,23 @@ export class Runner {
       ...(failureKind ? { failureKind } : {}),
       endedAt: Date.now(),
     });
+  }
+
+  private setPhase(entry: InternalRun, phase: string): void {
+    if (entry.record.phase === phase) return;
+    entry.record.phase = phase;
+    void this.emitRunsChanged();
+  }
+
+  private pruneTerminalRuns(): void {
+    const terminal = [...this.runs.entries()]
+      .filter(([, entry]) => isTerminal(entry.record.state))
+      .sort((a, b) => a[1].record.queuedAt - b[1].record.queuedAt);
+    const excess = terminal.length - MAX_RETAINED_TERMINAL_RUNS;
+    for (let i = 0; i < excess; i += 1) {
+      const oldest = terminal[i];
+      if (oldest) this.runs.delete(oldest[0]);
+    }
   }
 
   private reuseScope(record: RunRecord): string {
@@ -571,6 +632,7 @@ export class Runner {
 
     if (isTerminal(state)) {
       this.removeFromQueue(record.runID);
+      this.pruneTerminalRuns();
       entry.resolveSettled();
       if (state === "failed") {
         void this.onNotice({
@@ -590,7 +652,13 @@ export class Runner {
     if (entry.cleaned) return;
     entry.cleaned = true;
     const config = this.getConfig();
-    const reuseEnabled = config.routing.sessionReuse === "per-agent";
+    const reuseEnabled = config.routing.sessionReuse === "per-agent" && !entry.dedicatedSession;
+    if (entry.dedicatedSession) {
+      if (!config.routing.keepSessions && entry.record.sessionID) {
+        await this.safeRemoveSession(entry.record.sessionID);
+      }
+      return;
+    }
     if (reuseEnabled) {
       // Keep only the active reuse target; remove orphaned/dirty sessions.
       const sid = entry.record.sessionID;

@@ -43,6 +43,16 @@ export interface ModelRef {
   variant?: string | null;
 }
 
+/**
+ * Per-subagent capability restrictions. An empty list means every installed
+ * item is allowed; a listed name is denied for this subagent only.
+ */
+export interface AgentCapabilities {
+  deniedSkills: string[];
+  deniedMcp: string[];
+  deniedPlugins: string[];
+}
+
 export interface SubagentConfig {
   /** Stable slug. Used for the generated agent id `subagent_<id>`. */
   id: string;
@@ -55,6 +65,8 @@ export interface SubagentConfig {
   /** Appended to the generated agent's system prompt. */
   instructions: string;
   keywords: string[];
+  /** Installed skills, MCP servers, and plugins denied for this subagent. */
+  capabilities: AgentCapabilities;
   createdAt: string;
   updatedAt: string;
 }
@@ -101,7 +113,12 @@ export interface RunRecord {
   groupID?: string;
   agentID: string;
   agentName: string;
+  /** Configured model captured for this run (the model that must be used). */
   model: ModelRef | null;
+  /** Model the host session actually resolved, when known. */
+  actualModel?: ModelRef | null;
+  /** Live stage while queued/running, e.g. "starting session". */
+  phase?: string;
   task: string;
   state: RunState;
   sessionID?: string;

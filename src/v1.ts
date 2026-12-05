@@ -26,6 +26,9 @@ function injectAgents(config: SubagentsConfig, target: Any) {
     if (!agent.enabled) continue
     const id = agentIDFor(agent.id)
     const prev = asRecord(agentMap[id])
+    const prevPermission = asRecord(prev.permission)
+    const prevSkill = asRecord(prevPermission.skill)
+    const deniedSkills = agent.capabilities?.deniedSkills ?? []
     agentMap[id] = {
       ...prev,
       name: agent.name,
@@ -34,6 +37,17 @@ function injectAgents(config: SubagentsConfig, target: Any) {
       prompt: agent.instructions,
       model: agent.model ? `${agent.model.providerID}/${agent.model.modelID}` : prev.model,
       ...(agent.model?.variant ? { variant: agent.model.variant } : {}),
+      ...(deniedSkills.length > 0
+        ? {
+            permission: {
+              ...prevPermission,
+              skill: {
+                ...prevSkill,
+                ...Object.fromEntries(deniedSkills.map((skill) => [skill, "deny"])),
+              },
+            },
+          }
+        : {}),
     }
   }
 }
@@ -82,13 +96,13 @@ async function server(input: any, _options?: Record<string, unknown>): Promise<a
             .filter((entry: { agent: string; task: string }) => entry.agent && entry.task)
         : []
       if (!task && assignments.length === 0) return { ok: false, error: "Task is required." }
-      for (const assignment of assignments) { if (!agentIDs.includes(assignment.agent)) agentIDs.push(assignment.agent) }
-      const resolved: string[] = []
-      for (const v of agentIDs) { const a = resolveAgent(currentConfig, v); if (a?.enabled && !resolved.includes(a.id)) resolved.push(a.id) }
-      if (resolved.length === 0) return { ok: false, error: "No valid enabled subagents selected." }
-      const tasks: Record<string, string> = {}
-      for (const assignment of assignments) { const a = resolveAgent(currentConfig, assignment.agent); if (a) tasks[a.id] = assignment.task }
-      const runs = runner.start({ task: task || assignments[0]!.task, agentIDs: resolved, ...(Object.keys(tasks).length > 0 ? { tasks } : {}), parentSessionID: asString(cmd.parentSessionID) })
+      const entries: { agentID: string; task?: string }[] = []
+      for (const v of agentIDs) { const a = resolveAgent(currentConfig, v); if (a?.enabled) entries.push({ agentID: a.id }) }
+      for (const assignment of assignments) { const a = resolveAgent(currentConfig, assignment.agent); if (a?.enabled) entries.push({ agentID: a.id, task: assignment.task }) }
+      if (entries.length === 0) return { ok: false, error: "No valid enabled subagents selected." }
+      if (entries.length > 16) return { ok: false, error: "At most 16 subagent runs can be started in one call." }
+      const resolved = [...new Set(entries.map((entry) => entry.agentID))]
+      const runs = runner.start({ task: task || assignments[0]!.task, agentIDs: resolved, entries, parentSessionID: asString(cmd.parentSessionID) })
       await pushState()
       return { ok: true, runs }
     }

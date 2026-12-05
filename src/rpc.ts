@@ -33,6 +33,10 @@ export const Subagents = Rpc.define({
       input: empty,
       output: object,
     },
+    catalogGet: {
+      input: empty,
+      output: object,
+    },
     agentSave: {
       input: {
         type: "object",

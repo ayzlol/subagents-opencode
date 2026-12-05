@@ -52,20 +52,27 @@ export function createV1SubagentsTool(runner: Runner, getConfig: () => Subagents
         } else {
           return "No subagent specified. Choose one or more agent ids and call subagents_run again.\n\nAvailable subagents:\n" + availableAgents(config)
         }
-      } else {
-        const errors: string[] = []
-        for (const value of requested) {
-          const agent = resolveAgent(config, value)
-          if (!agent) { errors.push(`Unknown subagent "${value}".`); continue }
-          if (!agent.enabled) { errors.push(`Subagent "${agent.id}" is disabled.`); continue }
-          if (!agentIDs.includes(agent.id)) agentIDs.push(agent.id)
-        }
-        if (errors.length > 0) return errors.join(" ") + "\n\nValid subagent ids:\n" + availableAgents(config)
       }
 
-      const tasks: Record<string, string> = {}
-      for (const assignment of assignments) { const agent = resolveAgent(config, assignment.agent); if (agent) tasks[agent.id] = assignment.task }
-      const runs = runner.start({ task: task || assignments[0]!.task, agentIDs, ...(Object.keys(tasks).length > 0 ? { tasks } : {}), parentSessionID: context?.sessionID })
+      const entries: { agentID: string; task?: string }[] = []
+      if (requested.length > 0) {
+        const errors: string[] = []
+        const rawEntries: { agent: string; task?: string }[] = [
+          ...(Array.isArray(args?.agents) ? args.agents.filter((x: any) => typeof x === "string") : []).map((agent: string) => ({ agent })),
+          ...assignments.map((assignment) => ({ agent: assignment.agent, task: assignment.task })),
+        ]
+        if (rawEntries.length > 16) return "Error: at most 16 subagent runs can be started in one call."
+        for (const raw of rawEntries) {
+          const agent = resolveAgent(config, raw.agent)
+          if (!agent) { const m = `Unknown subagent "${raw.agent}".`; if (!errors.includes(m)) errors.push(m); continue }
+          if (!agent.enabled) { const m = `Subagent "${agent.id}" is disabled.`; if (!errors.includes(m)) errors.push(m); continue }
+          entries.push(raw.task ? { agentID: agent.id, task: raw.task } : { agentID: agent.id })
+        }
+        if (errors.length > 0) return errors.join(" ") + "\n\nValid subagent ids:\n" + availableAgents(config)
+        agentIDs = [...new Set(entries.map((entry) => entry.agentID))]
+      }
+
+      const runs = runner.start({ task: task || assignments[0]!.task, agentIDs, ...(entries.length > 0 ? { entries } : {}), parentSessionID: context?.sessionID })
       if (runs.length === 0) return "No subagent runs were started. Check that the selected subagents are enabled."
       const runIDs = runs.map((r) => r.runID)
       let aborted = false

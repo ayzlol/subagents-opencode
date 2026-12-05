@@ -85,6 +85,16 @@
         },
         "instructions": { "type": "string" },
         "keywords": { "type": "array", "items": { "type": "string" } },
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Installed skills, MCP servers, and plugins denied for this subagent. Empty lists allow everything.",
+          "properties": {
+            "deniedSkills": { "type": "array", "items": { "type": "string" }, "default": [] },
+            "deniedMcp": { "type": "array", "items": { "type": "string" }, "default": [] },
+            "deniedPlugins": { "type": "array", "items": { "type": "string" }, "default": [] }
+          }
+        },
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }
       }

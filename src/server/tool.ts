@@ -165,20 +165,31 @@ export async function registerSubagentsTool(
                 availableAgents(config),
             };
           }
-        } else {
-          const resolved: string[] = [];
+        }
+
+        const entries: { agentID: string; task?: string }[] = [];
+        if (requested.length > 0) {
           const errors: string[] = [];
-          for (const value of requested) {
-            const agent = resolveAgent(config, value);
+          const rawEntries: { agent: string; task?: string }[] = [
+            ...asAgentIDs(input.agents).map((agent) => ({ agent })),
+            ...assignments.map((assignment) => ({ agent: assignment.agent, task: assignment.task })),
+          ];
+          if (rawEntries.length > 16) {
+            return { content: "Error: at most 16 subagent runs can be started in one call." };
+          }
+          for (const raw of rawEntries) {
+            const agent = resolveAgent(config, raw.agent);
             if (!agent) {
-              errors.push(`Unknown subagent "${value}".`);
+              const message = `Unknown subagent "${raw.agent}".`;
+              if (!errors.includes(message)) errors.push(message);
               continue;
             }
             if (!agent.enabled) {
-              errors.push(`Subagent "${agent.id}" is disabled.`);
+              const message = `Subagent "${agent.id}" is disabled.`;
+              if (!errors.includes(message)) errors.push(message);
               continue;
             }
-            if (!resolved.includes(agent.id)) resolved.push(agent.id);
+            entries.push(raw.task ? { agentID: agent.id, task: raw.task } : { agentID: agent.id });
           }
           if (errors.length > 0) {
             return {
@@ -188,19 +199,13 @@ export async function registerSubagentsTool(
                 availableAgents(config),
             };
           }
-          agentIDs = resolved;
-        }
-
-        const tasks: Record<string, string> = {};
-        for (const assignment of assignments) {
-          const agent = resolveAgent(config, assignment.agent);
-          if (agent) tasks[agent.id] = assignment.task;
+          agentIDs = [...new Set(entries.map((entry) => entry.agentID))];
         }
 
         const runs = runner.start({
           task: task ?? assignments[0]!.task,
           agentIDs,
-          ...(Object.keys(tasks).length > 0 ? { tasks } : {}),
+          ...(entries.length > 0 ? { entries } : {}),
           parentSessionID: context.sessionID,
         });
 

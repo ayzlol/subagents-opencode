@@ -68,6 +68,21 @@ function normalizeModel(value: unknown, where: string, errors: string[]): ModelR
   return model;
 }
 
+function normalizeStringList(value: unknown, where: string, errors: string[]): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    errors.push(`${where}: must be an array of strings.`);
+    return [];
+  }
+  const out: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") continue;
+    const trimmed = entry.trim();
+    if (trimmed && !out.includes(trimmed)) out.push(trimmed);
+  }
+  return out;
+}
+
 function normalizeAgent(
   value: unknown,
   index: number,
@@ -111,6 +126,16 @@ function normalizeAgent(
 
   if (errors.length > 0) return null;
 
+  const capsRaw = isObject(value.capabilities) ? value.capabilities : undefined;
+  if (value.capabilities !== undefined && value.capabilities !== null && !capsRaw) {
+    errors.push(`${where}: capabilities must be an object.`);
+  }
+  const capabilities = {
+    deniedSkills: normalizeStringList(capsRaw?.deniedSkills, `${where}.capabilities.deniedSkills`, errors),
+    deniedMcp: normalizeStringList(capsRaw?.deniedMcp, `${where}.capabilities.deniedMcp`, errors),
+    deniedPlugins: normalizeStringList(capsRaw?.deniedPlugins, `${where}.capabilities.deniedPlugins`, errors),
+  };
+
   return {
     id,
     name,
@@ -120,6 +145,7 @@ function normalizeAgent(
     model,
     instructions: asString(value.instructions),
     keywords: keywords.map((keyword) => keyword.trim()).filter(Boolean),
+    capabilities,
     createdAt: asString(value.createdAt).trim() || now,
     updatedAt: asString(value.updatedAt).trim() || now,
   };

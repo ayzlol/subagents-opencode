@@ -8,7 +8,15 @@ type ModelInfoLike = {
   name?: unknown;
   enabled?: unknown;
   capabilities?: { tools?: unknown };
+  variants?: unknown;
 };
+
+function variantIDs(model: ModelInfoLike): string[] {
+  if (!Array.isArray(model.variants)) return [];
+  return model.variants
+    .map((variant) => (typeof variant === "string" ? variant : typeof (variant as { id?: unknown })?.id === "string" ? String((variant as { id: string }).id) : ""))
+    .filter(Boolean);
+}
 
 type ProviderInfoLike = {
   id?: unknown;
@@ -214,8 +222,32 @@ export async function pickModel(
 
   if (selected === undefined) return undefined;
   const picked = parseModelValue(selected);
+  if (!picked) return picked;
+
+  // Dynamic variant step: only models that declare variants get one.
+  const modelInfo = sorted.find(
+    (model) => String(model.providerID ?? "") === picked.providerID && catalogID(model) === picked.modelID,
+  );
+  const variants = modelInfo ? variantIDs(modelInfo) : [];
+  if (variants.length > 0) {
+    const keepCurrent =
+      current && current.providerID === picked.providerID && current.modelID === picked.modelID && current.variant && variants.includes(current.variant)
+        ? current.variant
+        : "";
+    const variantChoice = await context.ui.dialog.select({
+      title: "Select variant",
+      placeholder: "Model default",
+      options: [
+        { title: "Model default", value: "__default__", description: "No variant override" },
+        ...variants.map((variant) => ({ title: variant, value: variant })),
+      ],
+      current: keepCurrent || "__default__",
+    });
+    if (variantChoice === undefined) return undefined;
+    return { ...picked, variant: variantChoice === "__default__" ? null : variantChoice };
+  }
+
   if (
-    picked &&
     current &&
     picked.providerID === current.providerID &&
     picked.modelID === current.modelID &&

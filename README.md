@@ -110,7 +110,7 @@ After installing, restart OpenCode. In V1, config reload is picked up automatica
 
 - Click the **Subagents** pill in the top bar, or run the **Subagents: Manage** command / `/subagents` slash command.
 - Use the **Team: …** pill above the chat input to switch the team style without opening the manager.
-- The manager dialog handles create/edit/delete/toggle, routing mode, team style, and running tasks.
+- The manager dialog handles create/edit/delete/toggle (with explicit Edit and Delete actions per agent), model + variant, role &amp; rules, per-agent skill/MCP/plugin capabilities, routing mode, team style, and max parallel runs (1–16). Runs are started from chat (team style or `subagents_run`); the manager shows live run/session status.
 
 ### TUI (V1)
 
@@ -219,8 +219,9 @@ Example:
 | `agents[].description` | string | Short description; used by routing and shown in the picker |
 | `agents[].enabled` | boolean | Disabled agents are not registered and cannot run |
 | `agents[].model` | `{ providerID, modelID, variant? } \| null` | `null` inherits the session default model |
-| `agents[].instructions` | string | System instructions for the generated subagent |
+| `agents[].instructions` | string | System instructions (rules) for the generated subagent |
 | `agents[].keywords` | string[] | Extra routing signals |
+| `agents[].capabilities` | `{ deniedSkills, deniedMcp, deniedPlugins }` | Installed skills, MCP servers, and plugins denied for this subagent only. Empty lists allow everything. Managed from the desktop **Capabilities** section |
 | `agents[].createdAt` / `updatedAt` | ISO string | Managed by the plugin |
 
 A JSON Schema is shipped as `schema.json` for editor completion and validation.
@@ -255,17 +256,17 @@ When `routing.routerModel` is set and the top two scores are within one point, t
 
 The policy is a short system-prompt addition listing the enabled agents, the selected style, and the team-notes file. It is injected per request on V2 desktop and through `experimental.chat.system.transform` on V1; subagent sessions never receive it. Runs started together share a `groupID` and append notes to `.opencode/subagents.team.<groupID>.jsonl`, which is how agents leave decisions and blockers for each other. This is file-based coordination, not live chat.
 
-To run 7 agents on one project, raise `routing.maxParallel` (up to 16). Extra runs stay queued until a slot opens.
+To run 7 agents on one project, raise `routing.maxParallel` (up to 16). Extra runs stay queued until a slot opens. One `subagents_run` / `runStart` call can start at most 16 runs; repeating the same agent in `assignments` creates parallel runs on dedicated sessions instead of reusing one session.
 
 ## Execution and live status
 
 Runs move through `queued → running → completed | failed | cancelled`.
 
 - Each run gets its own child session titled `[subagent] <name>: <task>`.
-- The configured agent and model are applied to that session.
-- Status transitions come from OpenCode execution events, with a session wait as a fallback.
-- On success the last assistant text is reduced to a short summary; on failure the error is shown.
-- Launching several agents queues them and respects `maxParallel`.
+- The configured agent and model are applied to that session. On V2 desktop the selected model (including its variant) is also enforced per request, so a reused or default-model session still runs the agent's saved model; the run record keeps both the configured model and the model actually used.
+- Status transitions come from OpenCode execution events, with a session wait as a fallback. Each run also reports a live phase (`waiting for a slot`, `starting session`, `sending task`, `waiting for reply`, `reading result`), queue position while queued, and elapsed/total time.
+- On success the last assistant text is reduced to a short summary; on failure the error is shown with a classified kind (rate limit, model unavailable, model not found).
+- Launching several agents queues them and respects `maxParallel` (up to 16 concurrent runs).
 - With `sessionReuse: "per-agent"` (default), runs reuse one child session per agent scope (`parent + agent`) to avoid session pile-up; reused sessions are not removed on run completion.
 - With `sessionReuse: "off"`, each run creates a new session and finished sessions are removed only when `keepSessions` is `false` (legacy cleanup behavior).
 

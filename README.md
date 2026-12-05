@@ -44,6 +44,8 @@ The script needs Node.js 20+, npm, and git (only for `--repo`). It never uses `s
 
 ### npm
 
+Not published to npm yet. Once it is, the plugin entry stays `opencode-subagents`:
+
 ```sh
 npm install opencode-subagents
 ```

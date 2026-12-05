@@ -1,5 +1,5 @@
 import { agentIDFor, MAX_PARALLEL, toSdkModel, type ModelRef, type RunRecord, type RunState, type SubagentConfig, type SubagentsConfig } from "../config/types.js";
-import { extractModelRef, extractSummary } from "./summary.js";
+import { extractActivity, extractModelRef, extractSummary } from "./summary.js";
 
 export interface RunnerHost {
   subscribeEvents?: (options: {
@@ -59,6 +59,7 @@ const MAX_RETAINED_TERMINAL_RUNS = 200;
 const RETRY_DELAY_MS = 5000;
 const MAX_ATTEMPTS = 2;
 const RECONNECT_DELAYS_MS = [100, 500, 2000, 5000, 10000];
+const ACTIVITY_POLL_MS = 1500;
 
 const TERMINAL: ReadonlySet<RunState> = new Set(["completed", "failed", "cancelled"]);
 
@@ -122,6 +123,8 @@ export class Runner {
   private disposed = false;
   private counter = 0;
   private readonly retryTimers = new Set<ReturnType<typeof setTimeout>>();
+  private activityTimer: ReturnType<typeof setInterval> | undefined;
+  private pollingActivity = false;
 
   constructor(options: RunnerOptions) {
     this.host = options.host;
@@ -129,6 +132,10 @@ export class Runner {
     this.onRunsChanged = options.onRunsChanged;
     this.onNotice = options.onNotice;
     this.startSubscription();
+    this.activityTimer = setInterval(() => {
+      void this.pollActivity();
+    }, ACTIVITY_POLL_MS);
+    (this.activityTimer as unknown as { unref?: () => void }).unref?.();
   }
 
   start(input: StartInput): RunRecord[] {
@@ -261,6 +268,8 @@ export class Runner {
       }
       void this.host.interruptSession({ sessionID: entry.record.sessionID }).catch(() => undefined);
     }
+    if (this.activityTimer) clearInterval(this.activityTimer);
+    this.activityTimer = undefined;
     this.reuseSessions.clear();
     for (const timer of this.retryTimers) clearTimeout(timer);
     this.retryTimers.clear();
@@ -406,6 +415,7 @@ export class Runner {
         await this.host.promptSession({ sessionID: sessionID!, text: record.task + team });
       };
 
+      void this.pollActivity();
       try {
         await promptOnce();
       } catch (err) {
@@ -557,6 +567,38 @@ export class Runner {
     if (!existing) return;
     if (sessionID && existing.sessionID !== sessionID) return;
     this.reuseSessions.delete(scope);
+  }
+
+  /**
+   * Refresh the live activity line (`bash: npm test`, file being edited, …)
+   * for running sessions by reading their latest context. Cheap no-op when
+   * nothing is running; failures are ignored (activity is best effort).
+   */
+  private async pollActivity(): Promise<void> {
+    if (this.pollingActivity || this.disposed) return;
+    const active = [...this.runs.values()].filter(
+      (entry) => entry.record.state === "running" && entry.record.sessionID,
+    );
+    if (active.length === 0) return;
+    this.pollingActivity = true;
+    let changed = false;
+    try {
+      for (const entry of active) {
+        try {
+          const context = await this.host.contextSession({ sessionID: entry.record.sessionID! });
+          const line = extractActivity(context);
+          if (line && line !== entry.record.activity) {
+            entry.record.activity = line;
+            changed = true;
+          }
+        } catch {
+          // Activity display is cosmetic; ignore sparse hosts.
+        }
+      }
+    } finally {
+      this.pollingActivity = false;
+    }
+    if (changed) void this.emitRunsChanged();
   }
 
   private startSubscription(): void {

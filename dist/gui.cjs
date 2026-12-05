@@ -31,6 +31,7 @@ var import_web5 = require("solid-js/web");
 var import_web6 = require("solid-js/web");
 var import_web7 = require("solid-js/web");
 var import_web8 = require("solid-js/web");
+var import_web9 = require("solid-js/web");
 var import_solid_js = require("solid-js");
 
 // .gui-build/src/gui-contract.js
@@ -253,40 +254,44 @@ function stateColors(state) {
 // .gui-build/src/gui.js
 var _tmpl$ = /* @__PURE__ */ (0, import_web.template)(`<div style="color:var(--danger, #d64545);font-size:13px;padding:8px 0">`);
 var _tmpl$2 = /* @__PURE__ */ (0, import_web.template)(`<div style="display:flex;align-items:center;gap:8px;padding:2px 0 8px 0;flex-wrap:wrap"><span style="font-family:ui-monospace, monospace;word-break:break-all">Config: `);
-var _tmpl$3 = /* @__PURE__ */ (0, import_web.template)(`<div style=margin-top:10px>`);
-var _tmpl$4 = /* @__PURE__ */ (0, import_web.template)(`<div style="margin-top:6px;color:var(--danger, #d64545)">New session every run, and finished sessions are kept \u2014 they will pile up in the sidebar. Per-agent reuse avoids this.`);
-var _tmpl$5 = /* @__PURE__ */ (0, import_web.template)(`<div style=display:flex;flex-direction:column;gap:4px><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:4px 0 12px 0"><span> total</span><span> enabled</span><span> running</span><span> queued</span></div><div><div>Agents</div><div>Off agents cannot run. Edit changes model, role, rules, and capabilities. Delete removes the agent for good.</div></div><div><div>Routing</div><div>How subagents are picked, how the assistant works with them, and how their sessions are reused.</div><div style=margin-top:4px>Manager plans and verifies; Cowork works alongside the team; Split gives each agent its own subtask.</div><div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;margin-top:10px;align-items:end"><div><div style=font-weight:600;margin-bottom:4px>Routing mode</div></div><div><div style=font-weight:600;margin-bottom:4px>Team style</div></div><div><div style=font-weight:600;margin-bottom:4px>Session reuse</div></div><div><div style=font-weight:600;margin-bottom:4px>Max parallel runs</div></div><div><div style=font-weight:600;margin-bottom:4px>Run timeout</div></div><div><div style=font-weight:600;margin-bottom:4px>Retry transient failures</div></div></div><div style=margin-top:6px>Extra runs wait in queue until a slot frees. Runs start from chat with your team style.</div></div><div><div style=display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap><div>Recent runs</div><span> running</span><span> queued</span></div><div>Live session status. Running tasks can be cancelled.`);
-var _tmpl$6 = /* @__PURE__ */ (0, import_web.template)(`<div style="opacity:0.65;padding:12px 0">No subagents yet. Add one to get started.`);
-var _tmpl$7 = /* @__PURE__ */ (0, import_web.template)(`<div style=opacity:0.68;font-size:12px;margin-top:3px>`);
-var _tmpl$8 = /* @__PURE__ */ (0, import_web.template)(`<div style=opacity:0.72;font-size:12px;margin-top:3px>Blocked:`);
-var _tmpl$9 = /* @__PURE__ */ (0, import_web.template)(`<div><div style=padding-top:2px></div><div style=flex:1;min-width:0><div style=display:flex;gap:8px;align-items:center;flex-wrap:wrap><span style=font-weight:650;font-size:15px></span><span></span><span></span></div><div style=font-size:12px;margin-top:4px><span style=opacity:0.62>Model: </span><strong></strong><span style="opacity:0.5;margin-left:8px;font-family:ui-monospace, monospace">subagent_</span></div></div><div style=padding-top:2px;display:flex;flex-direction:column;gap:6px>`);
-var _tmpl$0 = /* @__PURE__ */ (0, import_web.template)(`<div style="margin-top:6px;padding:6px 8px;border-radius:8px;border:1px solid rgba(214,69,69,0.35);background-color:rgba(214,69,69,0.08);font-size:12px"><div style="color:var(--danger, #d64545)">Model issue (<!>): </div><div style=display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap>`);
-var _tmpl$1 = /* @__PURE__ */ (0, import_web.template)(`<span style=opacity:0.7>No free alternative found in model list. Open Edit to change model.`);
-var _tmpl$10 = /* @__PURE__ */ (0, import_web.template)(`<span style=opacity:0.8>Switch to <!>/<!>?`);
-var _tmpl$11 = /* @__PURE__ */ (0, import_web.template)(`<div style="opacity:0.65;padding:12px 0">No runs yet.`);
-var _tmpl$12 = /* @__PURE__ */ (0, import_web.template)(`<span>attempt `);
-var _tmpl$13 = /* @__PURE__ */ (0, import_web.template)(`<span style=opacity:0.7;font-size:11px>Queue #`);
-var _tmpl$14 = /* @__PURE__ */ (0, import_web.template)(`<span style="color:var(--danger, #d64545);margin-left:6px">configured `);
-var _tmpl$15 = /* @__PURE__ */ (0, import_web.template)(`<div style="opacity:0.55;font-size:11px;margin-top:3px;font-family:ui-monospace, monospace">`);
-var _tmpl$16 = /* @__PURE__ */ (0, import_web.template)(`<div style=padding-top:2px>`);
-var _tmpl$17 = /* @__PURE__ */ (0, import_web.template)(`<div><div style=flex:1;min-width:0><div style=display:flex;gap:8px;align-items:center;flex-wrap:wrap><strong style=font-size:13px></strong><span></span><span style=opacity:0.7;font-size:11px></span></div><div style=opacity:0.82;font-size:12px;margin-top:4px><span style=opacity:0.62>Model: </span></div><div style=opacity:0.78;font-size:12px;margin-top:4px></div><div style=opacity:0.7;font-size:12px;margin-top:3px;white-space:pre-wrap>`);
-var _tmpl$18 = /* @__PURE__ */ (0, import_web.template)(`<div style=margin-top:10px><div style=font-size:13px;font-weight:600></div><div></div><div style="margin-top:6px;max-height:180px;overflow:auto;border:1px solid rgba(128,128,128,0.20);border-radius:8px;padding:8px 10px">`);
-var _tmpl$19 = /* @__PURE__ */ (0, import_web.template)(`<div style="color:var(--danger, #d64545);font-size:13px">`);
-var _tmpl$20 = /* @__PURE__ */ (0, import_web.template)(`<div>`);
-var _tmpl$21 = /* @__PURE__ */ (0, import_web.template)(`<div style="font-size:12px;color:var(--danger, #d64545)">`);
-var _tmpl$22 = /* @__PURE__ */ (0, import_web.template)(`<div style=margin-top:4px><div style=font-weight:600;margin-bottom:4px>Variant`);
-var _tmpl$23 = /* @__PURE__ */ (0, import_web.template)(`<div style="font-size:12px;color:var(--danger, #d64545);margin-top:6px">Catalog: `);
-var _tmpl$24 = /* @__PURE__ */ (0, import_web.template)(`<div style=display:flex;flex-direction:column;gap:14px><div><div>Identity</div><div style=display:flex;flex-direction:column;gap:10px;margin-top:8px><div><div style=font-weight:600;margin-bottom:4px>Name</div></div><div><div style=font-weight:600;margin-bottom:4px>Description</div></div></div></div><div><div>Role &amp; rules</div><div style=display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:8px><div style="flex:1 1 200px"><div style=font-weight:600;margin-bottom:4px>Role</div></div></div><label style=display:flex;flex-direction:column;gap:4px;font-size:13px;margin-top:10px><span style=opacity:0.75>Rules / instructions for this subagent (system prompt)</span><textarea rows=5 style="width:100%;resize:vertical;padding:8px;border-radius:6px;border:1px solid rgba(128, 128, 128, 0.3);background-color:rgba(127,127,127,0.05);color:inherit;font:inherit"></textarea></label><div style=margin-top:10px><div style=font-weight:600;margin-bottom:4px>Keywords (routing hints)</div></div></div><div><div>Model &amp; variant</div><div style=font-size:12px;opacity:0.7>Pick a model from your configured providers. If the model supports variants (low / medium / high \u2026), pick one below \u2014 it is saved with the model and used for every run.</div><div style=display:flex;flex-direction:column;gap:6px;margin-top:8px><input placeholder="Filter models (gemini, deepseek, nemotron, ...)"><select size=8 style="width:100%;padding:4px;border-radius:6px;border:1px solid rgba(128,128,128,0.35);background-color:rgba(127,127,127,0.08);color:inherit;font:inherit;min-height:180px"><option value>Session default (inherit)</option></select><div style=font-size:12px;opacity:0.75>Selected model: <strong></strong> \xB7 </div><div style=font-size:12px;opacity:0.75>Will run: <strong></strong></div></div><details style=margin-top:8px><summary style=cursor:pointer;font-size:13px;opacity:0.75>Manual model entry (fallback)</summary><div style=margin-top:8px>Use this only if your model does not appear in the list. The selected model above updates from these fields.</div><div style=display:flex;gap:10px;flex-wrap:wrap;margin-top:8px><div style=flex:1;min-width:160px></div><div style=flex:1;min-width:160px></div><div style=width:150px></div></div></details></div><div><div>Capabilities</div><div>Checked items are available to this subagent. Uncheck to block it for this agent only \u2014 other agents and the main session are unaffected.</div><input placeholder="Filter skills, MCP servers, plugins\u2026"style=margin-top:8px>`);
-var _tmpl$25 = /* @__PURE__ */ (0, import_web.template)(`<div style=display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap><div></div><div style=display:flex;gap:8px>`);
-var _tmpl$26 = /* @__PURE__ */ (0, import_web.template)(`<option>`);
-var _tmpl$27 = /* @__PURE__ */ (0, import_web.template)(`<div style=margin-top:4px>This model has no variants. Variant appears automatically for models that support it.`);
-var _tmpl$28 = /* @__PURE__ */ (0, import_web.template)(`<div>No skills found.`);
-var _tmpl$29 = /* @__PURE__ */ (0, import_web.template)(`<div style=opacity:0.65;font-size:12px>`);
-var _tmpl$30 = /* @__PURE__ */ (0, import_web.template)(`<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer"><input type=checkbox style=margin-top:2px><span><strong style=font-size:13px></strong><span style="opacity:0.55;font-size:11px;margin-left:6px;font-family:ui-monospace, monospace">`);
-var _tmpl$31 = /* @__PURE__ */ (0, import_web.template)(`<div>No MCP servers found.`);
-var _tmpl$32 = /* @__PURE__ */ (0, import_web.template)(`<label style="display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer"><input type=checkbox><span style=font-size:13px><strong></strong><span style="opacity:0.55;font-size:11px;margin-left:6px;font-family:ui-monospace, monospace"></span><span style=opacity:0.6;font-size:11px;margin-left:6px>`);
-var _tmpl$33 = /* @__PURE__ */ (0, import_web.template)(`<div>No installed plugins found.`);
-var _tmpl$34 = /* @__PURE__ */ (0, import_web.template)(`<label style="display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer"><input type=checkbox><span style="font-size:13px;font-family:ui-monospace, monospace"></span><span style=opacity:0.6;font-size:11px>`);
+var _tmpl$3 = /* @__PURE__ */ (0, import_web.template)(`<div><div>Live now</div><div> running \xB7 <!> queued \u2014 updates live.</div><div style=margin-top:8px>`);
+var _tmpl$4 = /* @__PURE__ */ (0, import_web.template)(`<div style=margin-top:10px>`);
+var _tmpl$5 = /* @__PURE__ */ (0, import_web.template)(`<div style="margin-top:6px;color:var(--danger, #d64545)">New session every run, and finished sessions are kept \u2014 they will pile up in the sidebar. Per-agent reuse avoids this.`);
+var _tmpl$6 = /* @__PURE__ */ (0, import_web.template)(`<div style=display:flex;flex-direction:column;gap:4px><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:4px 0 12px 0"><span> total</span><span> enabled</span><span> running</span><span> queued</span></div><div><div>Agents</div><div>Off agents cannot run. Edit changes model, role, rules, and capabilities. Delete removes the agent for good.</div></div><div><div>Routing</div><div>How subagents are picked, how the assistant works with them, and how their sessions are reused.</div><div style=margin-top:4px>Manager plans and verifies; Cowork works alongside the team; Split gives each agent its own subtask.</div><div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;margin-top:10px;align-items:end"><div><div style=font-weight:600;margin-bottom:4px>Routing mode</div></div><div><div style=font-weight:600;margin-bottom:4px>Team style</div></div><div><div style=font-weight:600;margin-bottom:4px>Session reuse</div></div><div><div style=font-weight:600;margin-bottom:4px>Max parallel runs</div></div><div><div style=font-weight:600;margin-bottom:4px>Run timeout</div></div><div><div style=font-weight:600;margin-bottom:4px>Retry transient failures</div></div></div><div style=margin-top:6px>Extra runs wait in queue until a slot frees. Runs start from chat with your team style.</div></div><div><div style=display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap><div>Recent runs</div><span> running</span><span> queued</span></div><div>Live session status. Running tasks can be cancelled.`);
+var _tmpl$7 = /* @__PURE__ */ (0, import_web.template)(`<span style=opacity:0.7;font-size:11px>#<!> in queue`);
+var _tmpl$8 = /* @__PURE__ */ (0, import_web.template)(`<div style="font-size:12px;margin-top:2px;font-family:ui-monospace, monospace;white-space:pre-wrap;word-break:break-all">`);
+var _tmpl$9 = /* @__PURE__ */ (0, import_web.template)(`<div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid rgba(128,128,128,0.16)"><span style=width:8px;height:8px;border-radius:50%;margin-top:5px;flex:none></span><div style=flex:1;min-width:0><div style=display:flex;gap:8px;align-items:center;flex-wrap:wrap><strong style=font-size:13px></strong><span></span><span style="opacity:0.72;font-size:11px;font-family:ui-monospace, monospace"></span><span style=opacity:0.7;font-size:11px></span></div><div style=opacity:0.75;font-size:12px;margin-top:2px>`);
+var _tmpl$0 = /* @__PURE__ */ (0, import_web.template)(`<div style="opacity:0.65;padding:12px 0">No subagents yet. Add one to get started.`);
+var _tmpl$1 = /* @__PURE__ */ (0, import_web.template)(`<div style=opacity:0.68;font-size:12px;margin-top:3px>`);
+var _tmpl$10 = /* @__PURE__ */ (0, import_web.template)(`<div style=opacity:0.72;font-size:12px;margin-top:3px>Blocked:`);
+var _tmpl$11 = /* @__PURE__ */ (0, import_web.template)(`<div><div style=padding-top:2px></div><div style=flex:1;min-width:0><div style=display:flex;gap:8px;align-items:center;flex-wrap:wrap><span style=font-weight:650;font-size:15px></span><span></span><span></span></div><div style=font-size:12px;margin-top:4px><span style=opacity:0.62>Model: </span><strong></strong><span style="opacity:0.5;margin-left:8px;font-family:ui-monospace, monospace">subagent_</span></div></div><div style=padding-top:2px;display:flex;flex-direction:column;gap:6px>`);
+var _tmpl$12 = /* @__PURE__ */ (0, import_web.template)(`<div style="margin-top:6px;padding:6px 8px;border-radius:8px;border:1px solid rgba(214,69,69,0.35);background-color:rgba(214,69,69,0.08);font-size:12px"><div style="color:var(--danger, #d64545)">Model issue (<!>): </div><div style=display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap>`);
+var _tmpl$13 = /* @__PURE__ */ (0, import_web.template)(`<span style=opacity:0.7>No free alternative found in model list. Open Edit to change model.`);
+var _tmpl$14 = /* @__PURE__ */ (0, import_web.template)(`<span style=opacity:0.8>Switch to <!>/<!>?`);
+var _tmpl$15 = /* @__PURE__ */ (0, import_web.template)(`<div style="opacity:0.65;padding:12px 0">No runs yet.`);
+var _tmpl$16 = /* @__PURE__ */ (0, import_web.template)(`<span>attempt `);
+var _tmpl$17 = /* @__PURE__ */ (0, import_web.template)(`<span style=opacity:0.7;font-size:11px>Queue #`);
+var _tmpl$18 = /* @__PURE__ */ (0, import_web.template)(`<span style="color:var(--danger, #d64545);margin-left:6px">configured `);
+var _tmpl$19 = /* @__PURE__ */ (0, import_web.template)(`<div style="opacity:0.55;font-size:11px;margin-top:3px;font-family:ui-monospace, monospace">`);
+var _tmpl$20 = /* @__PURE__ */ (0, import_web.template)(`<div style=padding-top:2px>`);
+var _tmpl$21 = /* @__PURE__ */ (0, import_web.template)(`<div><div style=flex:1;min-width:0><div style=display:flex;gap:8px;align-items:center;flex-wrap:wrap><strong style=font-size:13px></strong><span></span><span style=opacity:0.7;font-size:11px></span></div><div style=opacity:0.82;font-size:12px;margin-top:4px><span style=opacity:0.62>Model: </span></div><div style=opacity:0.78;font-size:12px;margin-top:4px></div><div style=opacity:0.7;font-size:12px;margin-top:3px;white-space:pre-wrap>`);
+var _tmpl$22 = /* @__PURE__ */ (0, import_web.template)(`<div style=margin-top:10px><div style=font-size:13px;font-weight:600></div><div></div><div style="margin-top:6px;max-height:180px;overflow:auto;border:1px solid rgba(128,128,128,0.20);border-radius:8px;padding:8px 10px">`);
+var _tmpl$23 = /* @__PURE__ */ (0, import_web.template)(`<div style="color:var(--danger, #d64545);font-size:13px">`);
+var _tmpl$24 = /* @__PURE__ */ (0, import_web.template)(`<div>`);
+var _tmpl$25 = /* @__PURE__ */ (0, import_web.template)(`<div style="font-size:12px;color:var(--danger, #d64545)">`);
+var _tmpl$26 = /* @__PURE__ */ (0, import_web.template)(`<div style=margin-top:4px><div style=font-weight:600;margin-bottom:4px>Variant`);
+var _tmpl$27 = /* @__PURE__ */ (0, import_web.template)(`<div style="font-size:12px;color:var(--danger, #d64545);margin-top:6px">Catalog: `);
+var _tmpl$28 = /* @__PURE__ */ (0, import_web.template)(`<div style=display:flex;flex-direction:column;gap:14px><div><div>Identity</div><div style=display:flex;flex-direction:column;gap:10px;margin-top:8px><div><div style=font-weight:600;margin-bottom:4px>Name</div></div><div><div style=font-weight:600;margin-bottom:4px>Description</div></div></div></div><div><div>Role &amp; rules</div><div style=display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:8px><div style="flex:1 1 200px"><div style=font-weight:600;margin-bottom:4px>Role</div></div></div><label style=display:flex;flex-direction:column;gap:4px;font-size:13px;margin-top:10px><span style=opacity:0.75>Rules / instructions for this subagent (system prompt)</span><textarea rows=5 style="width:100%;resize:vertical;padding:8px;border-radius:6px;border:1px solid rgba(128, 128, 128, 0.3);background-color:rgba(127,127,127,0.05);color:inherit;font:inherit"></textarea></label><div style=margin-top:10px><div style=font-weight:600;margin-bottom:4px>Keywords (routing hints)</div></div></div><div><div>Model &amp; variant</div><div style=font-size:12px;opacity:0.7>Pick a model from your configured providers. If the model supports variants (low / medium / high \u2026), pick one below \u2014 it is saved with the model and used for every run.</div><div style=display:flex;flex-direction:column;gap:6px;margin-top:8px><input placeholder="Filter models (gemini, deepseek, nemotron, ...)"><select size=8 style="width:100%;padding:4px;border-radius:6px;border:1px solid rgba(128,128,128,0.35);background-color:rgba(127,127,127,0.08);color:inherit;font:inherit;min-height:180px"><option value>Session default (inherit)</option></select><div style=font-size:12px;opacity:0.75>Selected model: <strong></strong> \xB7 </div><div style=font-size:12px;opacity:0.75>Will run: <strong></strong></div></div><details style=margin-top:8px><summary style=cursor:pointer;font-size:13px;opacity:0.75>Manual model entry (fallback)</summary><div style=margin-top:8px>Use this only if your model does not appear in the list. The selected model above updates from these fields.</div><div style=display:flex;gap:10px;flex-wrap:wrap;margin-top:8px><div style=flex:1;min-width:160px></div><div style=flex:1;min-width:160px></div><div style=width:150px></div></div></details></div><div><div>Capabilities</div><div>Checked items are available to this subagent. Uncheck to block it for this agent only \u2014 other agents and the main session are unaffected.</div><input placeholder="Filter skills, MCP servers, plugins\u2026"style=margin-top:8px>`);
+var _tmpl$29 = /* @__PURE__ */ (0, import_web.template)(`<div style=display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap><div></div><div style=display:flex;gap:8px>`);
+var _tmpl$30 = /* @__PURE__ */ (0, import_web.template)(`<option>`);
+var _tmpl$31 = /* @__PURE__ */ (0, import_web.template)(`<div style=margin-top:4px>This model has no variants. Variant appears automatically for models that support it.`);
+var _tmpl$32 = /* @__PURE__ */ (0, import_web.template)(`<div>No skills found.`);
+var _tmpl$33 = /* @__PURE__ */ (0, import_web.template)(`<div style=opacity:0.65;font-size:12px>`);
+var _tmpl$34 = /* @__PURE__ */ (0, import_web.template)(`<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer"><input type=checkbox style=margin-top:2px><span><strong style=font-size:13px></strong><span style="opacity:0.55;font-size:11px;margin-left:6px;font-family:ui-monospace, monospace">`);
+var _tmpl$35 = /* @__PURE__ */ (0, import_web.template)(`<div>No MCP servers found.`);
+var _tmpl$36 = /* @__PURE__ */ (0, import_web.template)(`<label style="display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer"><input type=checkbox><span style=font-size:13px><strong></strong><span style="opacity:0.55;font-size:11px;margin-left:6px;font-family:ui-monospace, monospace"></span><span style=opacity:0.6;font-size:11px;margin-left:6px>`);
+var _tmpl$37 = /* @__PURE__ */ (0, import_web.template)(`<div>No installed plugins found.`);
+var _tmpl$38 = /* @__PURE__ */ (0, import_web.template)(`<label style="display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer"><input type=checkbox><span style="font-size:13px;font-family:ui-monospace, monospace"></span><span style=opacity:0.6;font-size:11px>`);
 var registry = (id) => ({
   kind: "registry",
   id
@@ -298,7 +303,7 @@ function client(ctx) {
   return ctx.client.rpc(SUBAGENTS_RPC);
 }
 function openManager(ctx) {
-  ctx.dialogs.open((dialog) => (0, import_web8.createComponent)(Manager, {
+  ctx.dialogs.open((dialog) => (0, import_web9.createComponent)(Manager, {
     ctx,
     dialog
   }));
@@ -473,7 +478,7 @@ function Manager(props) {
     }
   };
   const openForm = (agent) => {
-    ctx.dialogs.open((dialog) => (0, import_web8.createComponent)(AgentForm, {
+    ctx.dialogs.open((dialog) => (0, import_web9.createComponent)(AgentForm, {
       ctx,
       dialog,
       agent,
@@ -661,12 +666,12 @@ function Manager(props) {
     }
     return known;
   };
-  return (0, import_web8.createComponent)(ctx.ui.Dialog, {
+  return (0, import_web9.createComponent)(ctx.ui.Dialog, {
     title: "Subagents",
     description: "Create helpers, pick where they run, and see what they are doing.",
     size: "x-large",
     get footer() {
-      return (0, import_web8.createComponent)(ctx.ui.Button, {
+      return (0, import_web9.createComponent)(ctx.ui.Button, {
         variant: "neutral",
         get onClick() {
           return props.dialog.close;
@@ -675,73 +680,157 @@ function Manager(props) {
       });
     },
     get children() {
-      var _el$ = _tmpl$5(), _el$6 = _el$.firstChild, _el$7 = _el$6.firstChild, _el$8 = _el$7.firstChild, _el$9 = _el$7.nextSibling, _el$0 = _el$9.firstChild, _el$1 = _el$9.nextSibling, _el$10 = _el$1.firstChild, _el$11 = _el$1.nextSibling, _el$12 = _el$11.firstChild, _el$13 = _el$6.nextSibling, _el$14 = _el$13.firstChild, _el$15 = _el$14.nextSibling, _el$17 = _el$13.nextSibling, _el$18 = _el$17.firstChild, _el$19 = _el$18.nextSibling, _el$20 = _el$19.nextSibling, _el$21 = _el$20.nextSibling, _el$22 = _el$21.firstChild, _el$23 = _el$22.firstChild, _el$24 = _el$22.nextSibling, _el$25 = _el$24.firstChild, _el$26 = _el$24.nextSibling, _el$27 = _el$26.firstChild, _el$28 = _el$26.nextSibling, _el$29 = _el$28.firstChild, _el$30 = _el$28.nextSibling, _el$31 = _el$30.firstChild, _el$32 = _el$30.nextSibling, _el$33 = _el$32.firstChild, _el$35 = _el$21.nextSibling, _el$36 = _el$17.nextSibling, _el$37 = _el$36.firstChild, _el$38 = _el$37.firstChild, _el$39 = _el$38.nextSibling, _el$40 = _el$39.firstChild, _el$41 = _el$39.nextSibling, _el$42 = _el$41.firstChild, _el$43 = _el$37.nextSibling;
-      (0, import_web7.use)((el) => {
+      var _el$ = _tmpl$6(), _el$6 = _el$.firstChild, _el$7 = _el$6.firstChild, _el$8 = _el$7.firstChild, _el$9 = _el$7.nextSibling, _el$0 = _el$9.firstChild, _el$1 = _el$9.nextSibling, _el$10 = _el$1.firstChild, _el$11 = _el$1.nextSibling, _el$12 = _el$11.firstChild, _el$20 = _el$6.nextSibling, _el$21 = _el$20.firstChild, _el$22 = _el$21.nextSibling, _el$24 = _el$20.nextSibling, _el$25 = _el$24.firstChild, _el$26 = _el$25.nextSibling, _el$27 = _el$26.nextSibling, _el$28 = _el$27.nextSibling, _el$29 = _el$28.firstChild, _el$30 = _el$29.firstChild, _el$31 = _el$29.nextSibling, _el$32 = _el$31.firstChild, _el$33 = _el$31.nextSibling, _el$34 = _el$33.firstChild, _el$35 = _el$33.nextSibling, _el$36 = _el$35.firstChild, _el$37 = _el$35.nextSibling, _el$38 = _el$37.firstChild, _el$39 = _el$37.nextSibling, _el$40 = _el$39.firstChild, _el$42 = _el$28.nextSibling, _el$43 = _el$24.nextSibling, _el$44 = _el$43.firstChild, _el$45 = _el$44.firstChild, _el$46 = _el$45.nextSibling, _el$47 = _el$46.firstChild, _el$48 = _el$46.nextSibling, _el$49 = _el$48.firstChild, _el$50 = _el$44.nextSibling;
+      (0, import_web8.use)((el) => {
         rootEl = el;
       }, _el$);
-      (0, import_web6.insert)(_el$, (0, import_web8.createComponent)(import_solid_js.Show, {
+      (0, import_web7.insert)(_el$, (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return error();
         },
         get children() {
           var _el$2 = _tmpl$();
-          (0, import_web6.insert)(_el$2, error);
+          (0, import_web7.insert)(_el$2, error);
           return _el$2;
         }
       }), _el$6);
-      (0, import_web6.insert)(_el$, (0, import_web8.createComponent)(import_solid_js.Show, {
+      (0, import_web7.insert)(_el$, (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return configPath();
         },
         get children() {
           var _el$3 = _tmpl$2(), _el$4 = _el$3.firstChild, _el$5 = _el$4.firstChild;
-          (0, import_web6.insert)(_el$4, configPath, null);
-          (0, import_web6.insert)(_el$3, (0, import_web8.createComponent)(ctx.ui.Button, {
+          (0, import_web7.insert)(_el$4, configPath, null);
+          (0, import_web7.insert)(_el$3, (0, import_web9.createComponent)(ctx.ui.Button, {
             size: "small",
             onClick: () => void copyText(configPath()),
             children: "Copy path"
           }), null);
-          (0, import_web5.effect)((_$p) => (0, import_web4.style)(_el$4, {
+          (0, import_web6.effect)((_$p) => (0, import_web5.style)(_el$4, {
             ...labelStyle
           }, _$p));
           return _el$3;
         }
       }), _el$6);
-      (0, import_web6.insert)(_el$6, (0, import_web8.createComponent)(ctx.ui.Button, {
+      (0, import_web7.insert)(_el$6, (0, import_web9.createComponent)(ctx.ui.Button, {
         variant: "contrast",
         icon: "plus",
         onClick: () => openForm(null),
         children: "Add subagent"
       }), _el$7);
-      (0, import_web6.insert)(_el$6, (0, import_web8.createComponent)(ctx.ui.Button, {
+      (0, import_web7.insert)(_el$6, (0, import_web9.createComponent)(ctx.ui.Button, {
         icon: "refresh",
         onClick: () => void refresh(),
         children: "Refresh"
       }), _el$7);
-      (0, import_web6.insert)(_el$6, (0, import_web8.createComponent)(ctx.ui.Button, {
+      (0, import_web7.insert)(_el$6, (0, import_web9.createComponent)(ctx.ui.Button, {
         onClick: () => void reloadConfig(),
         children: "Reload config"
       }), _el$7);
-      (0, import_web6.insert)(_el$7, () => agents().length, _el$8);
-      (0, import_web6.insert)(_el$9, () => enabledAgents().length, _el$0);
-      (0, import_web6.insert)(_el$1, runningCount, _el$10);
-      (0, import_web6.insert)(_el$11, queuedCount, _el$12);
-      (0, import_web6.insert)(_el$13, (0, import_web8.createComponent)(import_solid_js.Show, {
+      (0, import_web7.insert)(_el$7, () => agents().length, _el$8);
+      (0, import_web7.insert)(_el$9, () => enabledAgents().length, _el$0);
+      (0, import_web7.insert)(_el$1, runningCount, _el$10);
+      (0, import_web7.insert)(_el$11, queuedCount, _el$12);
+      (0, import_web7.insert)(_el$, (0, import_web9.createComponent)(import_solid_js.Show, {
+        get when() {
+          return runningCount() > 0 || queuedCount() > 0;
+        },
+        get children() {
+          var _el$13 = _tmpl$3(), _el$14 = _el$13.firstChild, _el$15 = _el$14.nextSibling, _el$16 = _el$15.firstChild, _el$18 = _el$16.nextSibling, _el$17 = _el$18.nextSibling, _el$19 = _el$15.nextSibling;
+          (0, import_web7.insert)(_el$15, runningCount, _el$16);
+          (0, import_web7.insert)(_el$15, queuedCount, _el$18);
+          (0, import_web7.insert)(_el$19, (0, import_web9.createComponent)(import_solid_js.For, {
+            get each() {
+              return runs().filter((run) => run.state === "running" || run.state === "queued");
+            },
+            children: (run) => (() => {
+              var _el$52 = _tmpl$9(), _el$53 = _el$52.firstChild, _el$54 = _el$53.nextSibling, _el$55 = _el$54.firstChild, _el$56 = _el$55.firstChild, _el$57 = _el$56.nextSibling, _el$58 = _el$57.nextSibling, _el$59 = _el$58.nextSibling, _el$64 = _el$55.nextSibling;
+              (0, import_web7.insert)(_el$56, () => run.agentName);
+              (0, import_web7.insert)(_el$57, () => stateLabel(String(run.state ?? "")));
+              (0, import_web7.insert)(_el$58, () => modelLabel(run.actualModel ?? run.model));
+              (0, import_web7.insert)(_el$59, () => runTiming(run));
+              (0, import_web7.insert)(_el$55, (0, import_web9.createComponent)(import_solid_js.Show, {
+                get when() {
+                  return (0, import_web4.memo)(() => run.state === "queued")() && queuePosition(run.runID) > 0;
+                },
+                get children() {
+                  var _el$60 = _tmpl$7(), _el$61 = _el$60.firstChild, _el$63 = _el$61.nextSibling, _el$62 = _el$63.nextSibling;
+                  (0, import_web7.insert)(_el$60, () => queuePosition(run.runID), _el$63);
+                  return _el$60;
+                }
+              }), null);
+              (0, import_web7.insert)(_el$64, () => run.task);
+              (0, import_web7.insert)(_el$54, (0, import_web9.createComponent)(import_solid_js.Show, {
+                get when() {
+                  return run.state === "running";
+                },
+                get children() {
+                  var _el$65 = _tmpl$8();
+                  (0, import_web7.insert)(_el$65, (() => {
+                    var _c$ = (0, import_web4.memo)(() => !!run.activity);
+                    return () => _c$() ? `Now: ${run.activity}` : run.phase ?? "Working\u2026";
+                  })());
+                  return _el$65;
+                }
+              }), null);
+              (0, import_web7.insert)(_el$52, (0, import_web9.createComponent)(import_solid_js.Show, {
+                get when() {
+                  return run.state === "queued" || run.state === "running";
+                },
+                get children() {
+                  return (0, import_web9.createComponent)(ctx.ui.Button, {
+                    size: "small",
+                    variant: "danger",
+                    onClick: () => void cancel(run),
+                    children: "Cancel"
+                  });
+                }
+              }), null);
+              (0, import_web6.effect)((_p$) => {
+                var _v$25 = run.state === "running" ? "var(--accent, #888)" : "rgba(128,128,128,0.55)", _v$26 = {
+                  ...badgeStyle,
+                  ...stateColors(String(run.state ?? ""))
+                };
+                _v$25 !== _p$.e && (0, import_web3.setStyleProperty)(_el$53, "background", _p$.e = _v$25);
+                _p$.t = (0, import_web5.style)(_el$57, _v$26, _p$.t);
+                return _p$;
+              }, {
+                e: void 0,
+                t: void 0
+              });
+              return _el$52;
+            })()
+          }));
+          (0, import_web6.effect)((_p$) => {
+            var _v$ = sectionStyle, _v$2 = headingStyle, _v$3 = labelStyle;
+            _p$.e = (0, import_web5.style)(_el$13, _v$, _p$.e);
+            _p$.t = (0, import_web5.style)(_el$14, _v$2, _p$.t);
+            _p$.a = (0, import_web5.style)(_el$15, _v$3, _p$.a);
+            return _p$;
+          }, {
+            e: void 0,
+            t: void 0,
+            a: void 0
+          });
+          return _el$13;
+        }
+      }), _el$20);
+      (0, import_web7.insert)(_el$20, (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return agents().length > 0;
         },
         get fallback() {
-          return _tmpl$6();
+          return _tmpl$0();
         },
         get children() {
-          var _el$16 = _tmpl$3();
-          (0, import_web6.insert)(_el$16, (0, import_web8.createComponent)(import_solid_js.For, {
+          var _el$23 = _tmpl$4();
+          (0, import_web7.insert)(_el$23, (0, import_web9.createComponent)(import_solid_js.For, {
             get each() {
               return agents();
             },
             children: (agent) => (() => {
-              var _el$46 = _tmpl$9(), _el$47 = _el$46.firstChild, _el$48 = _el$47.nextSibling, _el$49 = _el$48.firstChild, _el$50 = _el$49.firstChild, _el$51 = _el$50.nextSibling, _el$52 = _el$51.nextSibling, _el$53 = _el$49.nextSibling, _el$54 = _el$53.firstChild, _el$55 = _el$54.nextSibling, _el$56 = _el$55.nextSibling, _el$57 = _el$56.firstChild, _el$61 = _el$48.nextSibling;
-              (0, import_web6.insert)(_el$47, (0, import_web8.createComponent)(ctx.ui.Switch, {
+              var _el$67 = _tmpl$11(), _el$68 = _el$67.firstChild, _el$69 = _el$68.nextSibling, _el$70 = _el$69.firstChild, _el$71 = _el$70.firstChild, _el$72 = _el$71.nextSibling, _el$73 = _el$72.nextSibling, _el$74 = _el$70.nextSibling, _el$75 = _el$74.firstChild, _el$76 = _el$75.nextSibling, _el$77 = _el$76.nextSibling, _el$78 = _el$77.firstChild, _el$82 = _el$69.nextSibling;
+              (0, import_web7.insert)(_el$68, (0, import_web9.createComponent)(ctx.ui.Switch, {
                 get label() {
                   return `Enable ${agent.name}`;
                 },
@@ -751,113 +840,113 @@ function Manager(props) {
                 },
                 onChange: (checked) => void toggle(agent, checked)
               }));
-              (0, import_web6.insert)(_el$50, () => agent.name);
-              (0, import_web6.insert)(_el$51, () => agent.role);
-              (0, import_web6.insert)(_el$52, () => agent.enabled ? "Enabled" : "Off");
-              (0, import_web6.insert)(_el$55, () => modelLabel(agent.model));
-              (0, import_web6.insert)(_el$56, () => agent.id, null);
-              (0, import_web6.insert)(_el$48, (0, import_web8.createComponent)(import_solid_js.Show, {
+              (0, import_web7.insert)(_el$71, () => agent.name);
+              (0, import_web7.insert)(_el$72, () => agent.role);
+              (0, import_web7.insert)(_el$73, () => agent.enabled ? "Enabled" : "Off");
+              (0, import_web7.insert)(_el$76, () => modelLabel(agent.model));
+              (0, import_web7.insert)(_el$77, () => agent.id, null);
+              (0, import_web7.insert)(_el$69, (0, import_web9.createComponent)(import_solid_js.Show, {
                 get when() {
                   return agent.description;
                 },
                 get children() {
-                  var _el$58 = _tmpl$7();
-                  (0, import_web6.insert)(_el$58, () => agent.description);
-                  return _el$58;
+                  var _el$79 = _tmpl$1();
+                  (0, import_web7.insert)(_el$79, () => agent.description);
+                  return _el$79;
                 }
               }), null);
-              (0, import_web6.insert)(_el$48, (0, import_web8.createComponent)(import_solid_js.Show, {
+              (0, import_web7.insert)(_el$69, (0, import_web9.createComponent)(import_solid_js.Show, {
                 get when() {
                   return (agent.capabilities?.deniedSkills?.length ?? 0) + (agent.capabilities?.deniedMcp?.length ?? 0) + (agent.capabilities?.deniedPlugins?.length ?? 0) > 0;
                 },
                 get children() {
-                  var _el$59 = _tmpl$8(), _el$60 = _el$59.firstChild;
-                  (0, import_web6.insert)(_el$59, (() => {
-                    var _c$ = (0, import_web3.memo)(() => (agent.capabilities?.deniedSkills?.length ?? 0) > 0);
-                    return () => _c$() ? ` ${(agent.capabilities.deniedSkills ?? []).join(", ")} (skills)` : "";
+                  var _el$80 = _tmpl$10(), _el$81 = _el$80.firstChild;
+                  (0, import_web7.insert)(_el$80, (() => {
+                    var _c$2 = (0, import_web4.memo)(() => (agent.capabilities?.deniedSkills?.length ?? 0) > 0);
+                    return () => _c$2() ? ` ${(agent.capabilities.deniedSkills ?? []).join(", ")} (skills)` : "";
                   })(), null);
-                  (0, import_web6.insert)(_el$59, (() => {
-                    var _c$2 = (0, import_web3.memo)(() => (agent.capabilities?.deniedMcp?.length ?? 0) > 0);
-                    return () => _c$2() ? ` ${(agent.capabilities.deniedMcp ?? []).join(", ")} (MCP)` : "";
+                  (0, import_web7.insert)(_el$80, (() => {
+                    var _c$3 = (0, import_web4.memo)(() => (agent.capabilities?.deniedMcp?.length ?? 0) > 0);
+                    return () => _c$3() ? ` ${(agent.capabilities.deniedMcp ?? []).join(", ")} (MCP)` : "";
                   })(), null);
-                  (0, import_web6.insert)(_el$59, (() => {
-                    var _c$3 = (0, import_web3.memo)(() => (agent.capabilities?.deniedPlugins?.length ?? 0) > 0);
-                    return () => _c$3() ? ` ${(agent.capabilities.deniedPlugins ?? []).join(", ")} (plugins)` : "";
+                  (0, import_web7.insert)(_el$80, (() => {
+                    var _c$4 = (0, import_web4.memo)(() => (agent.capabilities?.deniedPlugins?.length ?? 0) > 0);
+                    return () => _c$4() ? ` ${(agent.capabilities.deniedPlugins ?? []).join(", ")} (plugins)` : "";
                   })(), null);
-                  return _el$59;
+                  return _el$80;
                 }
               }), null);
-              (0, import_web6.insert)(_el$48, (0, import_web8.createComponent)(import_solid_js.Show, {
+              (0, import_web7.insert)(_el$69, (0, import_web9.createComponent)(import_solid_js.Show, {
                 get when() {
                   return lastModelFailure(agent.id);
                 },
                 children: (run) => {
                   const suggested = suggestFreeModel(agent.model ?? {});
                   return (() => {
-                    var _el$62 = _tmpl$0(), _el$63 = _el$62.firstChild, _el$64 = _el$63.firstChild, _el$66 = _el$64.nextSibling, _el$65 = _el$66.nextSibling, _el$67 = _el$63.nextSibling;
-                    (0, import_web6.insert)(_el$63, () => failureLabel(run().failureKind) || run().failureKind, _el$66);
-                    (0, import_web6.insert)(_el$63, () => (run().error || "run failed").slice(0, 140), null);
-                    (0, import_web6.insert)(_el$67, (0, import_web8.createComponent)(import_solid_js.Show, {
+                    var _el$83 = _tmpl$12(), _el$84 = _el$83.firstChild, _el$85 = _el$84.firstChild, _el$87 = _el$85.nextSibling, _el$86 = _el$87.nextSibling, _el$88 = _el$84.nextSibling;
+                    (0, import_web7.insert)(_el$84, () => failureLabel(run().failureKind) || run().failureKind, _el$87);
+                    (0, import_web7.insert)(_el$84, () => (run().error || "run failed").slice(0, 140), null);
+                    (0, import_web7.insert)(_el$88, (0, import_web9.createComponent)(import_solid_js.Show, {
                       when: suggested,
                       get fallback() {
-                        return _tmpl$1();
+                        return _tmpl$13();
                       },
                       children: (m) => [(() => {
-                        var _el$69 = _tmpl$10(), _el$70 = _el$69.firstChild, _el$73 = _el$70.nextSibling, _el$71 = _el$73.nextSibling, _el$74 = _el$71.nextSibling, _el$72 = _el$74.nextSibling;
-                        (0, import_web6.insert)(_el$69, () => m().providerID, _el$73);
-                        (0, import_web6.insert)(_el$69, () => m().modelID, _el$74);
-                        return _el$69;
-                      })(), (0, import_web8.createComponent)(ctx.ui.Button, {
+                        var _el$90 = _tmpl$14(), _el$91 = _el$90.firstChild, _el$94 = _el$91.nextSibling, _el$92 = _el$94.nextSibling, _el$95 = _el$92.nextSibling, _el$93 = _el$95.nextSibling;
+                        (0, import_web7.insert)(_el$90, () => m().providerID, _el$94);
+                        (0, import_web7.insert)(_el$90, () => m().modelID, _el$95);
+                        return _el$90;
+                      })(), (0, import_web9.createComponent)(ctx.ui.Button, {
                         size: "small",
                         variant: "contrast",
                         onClick: () => void switchAgentModel(agent, m()),
                         children: "Switch"
                       })]
                     }), null);
-                    (0, import_web6.insert)(_el$67, (0, import_web8.createComponent)(ctx.ui.Button, {
+                    (0, import_web7.insert)(_el$88, (0, import_web9.createComponent)(ctx.ui.Button, {
                       size: "small",
                       onClick: () => openForm(agent),
                       children: "Edit"
                     }), null);
-                    return _el$62;
+                    return _el$83;
                   })();
                 }
               }), null);
-              (0, import_web6.insert)(_el$61, (0, import_web8.createComponent)(ctx.ui.Button, {
+              (0, import_web7.insert)(_el$82, (0, import_web9.createComponent)(ctx.ui.Button, {
                 size: "small",
                 onClick: () => openForm(agent),
                 children: "Edit"
               }), null);
-              (0, import_web6.insert)(_el$61, (0, import_web8.createComponent)(ctx.ui.Button, {
+              (0, import_web7.insert)(_el$82, (0, import_web9.createComponent)(ctx.ui.Button, {
                 size: "small",
                 variant: "danger",
                 onClick: () => void deleteAgent(agent),
                 children: "Delete"
               }), null);
-              (0, import_web5.effect)((_p$) => {
-                var _v$22 = {
+              (0, import_web6.effect)((_p$) => {
+                var _v$27 = {
                   ...rowStyle,
                   opacity: agent.enabled ? 1 : 0.62
-                }, _v$23 = badgeStyle, _v$24 = {
+                }, _v$28 = badgeStyle, _v$29 = {
                   ...badgeStyle,
                   ...agent.enabled ? stateColors("completed") : stateColors("failed")
                 };
-                _p$.e = (0, import_web4.style)(_el$46, _v$22, _p$.e);
-                _p$.t = (0, import_web4.style)(_el$51, _v$23, _p$.t);
-                _p$.a = (0, import_web4.style)(_el$52, _v$24, _p$.a);
+                _p$.e = (0, import_web5.style)(_el$67, _v$27, _p$.e);
+                _p$.t = (0, import_web5.style)(_el$72, _v$28, _p$.t);
+                _p$.a = (0, import_web5.style)(_el$73, _v$29, _p$.a);
                 return _p$;
               }, {
                 e: void 0,
                 t: void 0,
                 a: void 0
               });
-              return _el$46;
+              return _el$67;
             })()
           }));
-          return _el$16;
+          return _el$23;
         }
       }), null);
-      (0, import_web6.insert)(_el$22, (0, import_web8.createComponent)(ctx.ui.Select, {
+      (0, import_web7.insert)(_el$29, (0, import_web9.createComponent)(ctx.ui.Select, {
         label: "Routing mode",
         get value() {
           return routing().mode ?? "suggest";
@@ -874,7 +963,7 @@ function Manager(props) {
         }],
         onChange: (value) => void setMode(value)
       }), null);
-      (0, import_web6.insert)(_el$24, (0, import_web8.createComponent)(ctx.ui.Select, {
+      (0, import_web7.insert)(_el$31, (0, import_web9.createComponent)(ctx.ui.Select, {
         label: "Team style",
         get value() {
           return teamModeValue(routing().management);
@@ -894,7 +983,7 @@ function Manager(props) {
         }],
         onChange: (value) => void setManagement(value)
       }), null);
-      (0, import_web6.insert)(_el$26, (0, import_web8.createComponent)(ctx.ui.Select, {
+      (0, import_web7.insert)(_el$33, (0, import_web9.createComponent)(ctx.ui.Select, {
         label: "Session reuse",
         get value() {
           return sessionReuseValue(routing());
@@ -908,7 +997,7 @@ function Manager(props) {
         }],
         onChange: (value) => void setSessionReuse(value)
       }), null);
-      (0, import_web6.insert)(_el$28, (0, import_web8.createComponent)(ctx.ui.Select, {
+      (0, import_web7.insert)(_el$35, (0, import_web9.createComponent)(ctx.ui.Select, {
         label: "Max parallel runs",
         get value() {
           return String(routing().maxParallel ?? 2);
@@ -923,7 +1012,7 @@ function Manager(props) {
         },
         onChange: (value) => void setMaxParallelNow(value)
       }), null);
-      (0, import_web6.insert)(_el$30, (0, import_web8.createComponent)(ctx.ui.Select, {
+      (0, import_web7.insert)(_el$37, (0, import_web9.createComponent)(ctx.ui.Select, {
         label: "Run timeout",
         get value() {
           return String(routing().runTimeoutMs ?? 18e5);
@@ -933,154 +1022,148 @@ function Manager(props) {
         },
         onChange: (value) => void setRunTimeout(value)
       }), null);
-      (0, import_web6.insert)(_el$32, (0, import_web8.createComponent)(ctx.ui.Switch, {
+      (0, import_web7.insert)(_el$39, (0, import_web9.createComponent)(ctx.ui.Switch, {
         label: "Retry once on quota/unavailable",
         get checked() {
           return Boolean(routing().retryTransient);
         },
         onChange: (checked) => void setRetryTransient(checked)
       }), null);
-      (0, import_web6.insert)(_el$17, (0, import_web8.createComponent)(import_solid_js.Show, {
+      (0, import_web7.insert)(_el$24, (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
-          return (0, import_web3.memo)(() => sessionReuseValue(routing()) === "off")() && routing().keepSessions !== false;
+          return (0, import_web4.memo)(() => sessionReuseValue(routing()) === "off")() && routing().keepSessions !== false;
         },
         get children() {
-          var _el$34 = _tmpl$4();
-          (0, import_web5.effect)((_$p) => (0, import_web4.style)(_el$34, {
+          var _el$41 = _tmpl$5();
+          (0, import_web6.effect)((_$p) => (0, import_web5.style)(_el$41, {
             ...labelStyle
           }, _$p));
-          return _el$34;
+          return _el$41;
         }
-      }), _el$35);
-      (0, import_web6.insert)(_el$39, runningCount, _el$40);
-      (0, import_web6.insert)(_el$41, queuedCount, _el$42);
-      (0, import_web6.insert)(_el$37, (0, import_web8.createComponent)(ctx.ui.Button, {
+      }), _el$42);
+      (0, import_web7.insert)(_el$46, runningCount, _el$47);
+      (0, import_web7.insert)(_el$48, queuedCount, _el$49);
+      (0, import_web7.insert)(_el$44, (0, import_web9.createComponent)(ctx.ui.Button, {
         size: "small",
         onClick: () => void clearRuns(),
         children: "Clear finished runs"
       }), null);
-      (0, import_web6.insert)(_el$36, (0, import_web8.createComponent)(import_solid_js.Show, {
+      (0, import_web7.insert)(_el$43, (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return runs().length > 0;
         },
         get fallback() {
-          return _tmpl$11();
+          return _tmpl$15();
         },
         get children() {
-          var _el$44 = _tmpl$3();
-          (0, import_web6.insert)(_el$44, (0, import_web8.createComponent)(import_solid_js.For, {
+          var _el$51 = _tmpl$4();
+          (0, import_web7.insert)(_el$51, (0, import_web9.createComponent)(import_solid_js.For, {
             get each() {
               return runs().slice(-12).reverse();
             },
             children: (run) => (() => {
-              var _el$76 = _tmpl$17(), _el$77 = _el$76.firstChild, _el$78 = _el$77.firstChild, _el$79 = _el$78.firstChild, _el$80 = _el$79.nextSibling, _el$83 = _el$80.nextSibling, _el$86 = _el$78.nextSibling, _el$87 = _el$86.firstChild, _el$90 = _el$86.nextSibling, _el$91 = _el$90.nextSibling;
-              (0, import_web6.insert)(_el$79, () => run.agentName);
-              (0, import_web6.insert)(_el$80, () => stateLabel(String(run.state ?? "")));
-              (0, import_web6.insert)(_el$78, (0, import_web8.createComponent)(import_solid_js.Show, {
+              var _el$97 = _tmpl$21(), _el$98 = _el$97.firstChild, _el$99 = _el$98.firstChild, _el$100 = _el$99.firstChild, _el$101 = _el$100.nextSibling, _el$104 = _el$101.nextSibling, _el$107 = _el$99.nextSibling, _el$108 = _el$107.firstChild, _el$111 = _el$107.nextSibling, _el$112 = _el$111.nextSibling;
+              (0, import_web7.insert)(_el$100, () => run.agentName);
+              (0, import_web7.insert)(_el$101, () => stateLabel(String(run.state ?? "")));
+              (0, import_web7.insert)(_el$99, (0, import_web9.createComponent)(import_solid_js.Show, {
                 get when() {
                   return (run.attempt ?? 1) > 1;
                 },
                 get children() {
-                  var _el$81 = _tmpl$12(), _el$82 = _el$81.firstChild;
-                  (0, import_web6.insert)(_el$81, () => run.attempt, null);
-                  (0, import_web5.effect)((_$p) => (0, import_web4.style)(_el$81, {
+                  var _el$102 = _tmpl$16(), _el$103 = _el$102.firstChild;
+                  (0, import_web7.insert)(_el$102, () => run.attempt, null);
+                  (0, import_web6.effect)((_$p) => (0, import_web5.style)(_el$102, {
                     ...badgeStyle,
                     ...stateColors("queued")
                   }, _$p));
-                  return _el$81;
+                  return _el$102;
                 }
-              }), _el$83);
-              (0, import_web6.insert)(_el$83, () => runTiming(run));
-              (0, import_web6.insert)(_el$78, (0, import_web8.createComponent)(import_solid_js.Show, {
+              }), _el$104);
+              (0, import_web7.insert)(_el$104, () => runTiming(run));
+              (0, import_web7.insert)(_el$99, (0, import_web9.createComponent)(import_solid_js.Show, {
                 get when() {
                   return run.state === "queued";
                 },
                 get children() {
-                  var _el$84 = _tmpl$13(), _el$85 = _el$84.firstChild;
-                  (0, import_web6.insert)(_el$84, () => queuePosition(run.runID), null);
-                  return _el$84;
+                  var _el$105 = _tmpl$17(), _el$106 = _el$105.firstChild;
+                  (0, import_web7.insert)(_el$105, () => queuePosition(run.runID), null);
+                  return _el$105;
                 }
               }), null);
-              (0, import_web6.insert)(_el$86, () => modelLabel(run.actualModel ?? run.model), null);
-              (0, import_web6.insert)(_el$86, (0, import_web8.createComponent)(import_solid_js.Show, {
+              (0, import_web7.insert)(_el$107, () => modelLabel(run.actualModel ?? run.model), null);
+              (0, import_web7.insert)(_el$107, (0, import_web9.createComponent)(import_solid_js.Show, {
                 get when() {
-                  return (0, import_web3.memo)(() => !!(run.model && run.actualModel))() && !sameJson(run.model, run.actualModel);
+                  return (0, import_web4.memo)(() => !!(run.model && run.actualModel))() && !sameJson(run.model, run.actualModel);
                 },
                 get children() {
-                  var _el$88 = _tmpl$14(), _el$89 = _el$88.firstChild;
-                  (0, import_web6.insert)(_el$88, () => modelLabel(run.model), null);
-                  return _el$88;
+                  var _el$109 = _tmpl$18(), _el$110 = _el$109.firstChild;
+                  (0, import_web7.insert)(_el$109, () => modelLabel(run.model), null);
+                  return _el$109;
                 }
               }), null);
-              (0, import_web6.insert)(_el$90, () => run.task);
-              (0, import_web6.insert)(_el$91, (() => {
-                var _c$4 = (0, import_web3.memo)(() => !!run.error);
-                return () => _c$4() ? `Problem${failureLabel(run.failureKind) ? ` (${failureLabel(run.failureKind)})` : ""}: ${run.error}` : (0, import_web3.memo)(() => run.state === "running")() ? (0, import_web3.memo)(() => !!run.summary)() ? `Working: ${run.summary}` : run.phase ?? "Working..." : (0, import_web3.memo)(() => run.state === "queued")() ? "Waiting in queue" : run.summary || "Finished";
+              (0, import_web7.insert)(_el$111, () => run.task);
+              (0, import_web7.insert)(_el$112, (() => {
+                var _c$5 = (0, import_web4.memo)(() => !!run.error);
+                return () => _c$5() ? `Problem${failureLabel(run.failureKind) ? ` (${failureLabel(run.failureKind)})` : ""}: ${run.error}` : (0, import_web4.memo)(() => run.state === "running")() ? (0, import_web4.memo)(() => !!run.activity)() ? `Now: ${run.activity}` : (0, import_web4.memo)(() => !!run.summary)() ? `Working: ${run.summary}` : run.phase ?? "Working..." : (0, import_web4.memo)(() => run.state === "queued")() ? "Waiting in queue" : run.summary || "Finished";
               })());
-              (0, import_web6.insert)(_el$77, (0, import_web8.createComponent)(import_solid_js.Show, {
+              (0, import_web7.insert)(_el$98, (0, import_web9.createComponent)(import_solid_js.Show, {
                 get when() {
                   return run.sessionID || run.groupID;
                 },
                 get children() {
-                  var _el$92 = _tmpl$15();
-                  (0, import_web6.insert)(_el$92, (() => {
-                    var _c$5 = (0, import_web3.memo)(() => !!run.sessionID);
-                    return () => _c$5() ? `Session ${String(run.sessionID).slice(0, 22)}\u2026` : "";
+                  var _el$113 = _tmpl$19();
+                  (0, import_web7.insert)(_el$113, (() => {
+                    var _c$6 = (0, import_web4.memo)(() => !!run.sessionID);
+                    return () => _c$6() ? `Session ${String(run.sessionID).slice(0, 22)}\u2026` : "";
                   })(), null);
-                  (0, import_web6.insert)(_el$92, (() => {
-                    var _c$6 = (0, import_web3.memo)(() => !!run.groupID);
-                    return () => _c$6() ? ` \xB7 Team ${run.groupID}` : "";
+                  (0, import_web7.insert)(_el$113, (() => {
+                    var _c$7 = (0, import_web4.memo)(() => !!run.groupID);
+                    return () => _c$7() ? ` \xB7 Team ${run.groupID}` : "";
                   })(), null);
-                  return _el$92;
+                  return _el$113;
                 }
               }), null);
-              (0, import_web6.insert)(_el$76, (0, import_web8.createComponent)(import_solid_js.Show, {
+              (0, import_web7.insert)(_el$97, (0, import_web9.createComponent)(import_solid_js.Show, {
                 get when() {
                   return run.state === "queued" || run.state === "running";
                 },
                 get children() {
-                  var _el$93 = _tmpl$16();
-                  (0, import_web6.insert)(_el$93, (0, import_web8.createComponent)(ctx.ui.Button, {
+                  var _el$114 = _tmpl$20();
+                  (0, import_web7.insert)(_el$114, (0, import_web9.createComponent)(ctx.ui.Button, {
                     size: "small",
                     variant: "danger",
                     onClick: () => void cancel(run),
                     children: "Cancel"
                   }));
-                  return _el$93;
+                  return _el$114;
                 }
               }), null);
-              (0, import_web5.effect)((_p$) => {
-                var _v$25 = rowStyle, _v$26 = {
+              (0, import_web6.effect)((_p$) => {
+                var _v$30 = rowStyle, _v$31 = {
                   ...badgeStyle,
                   ...stateColors(String(run.state ?? ""))
                 };
-                _p$.e = (0, import_web4.style)(_el$76, _v$25, _p$.e);
-                _p$.t = (0, import_web4.style)(_el$80, _v$26, _p$.t);
+                _p$.e = (0, import_web5.style)(_el$97, _v$30, _p$.e);
+                _p$.t = (0, import_web5.style)(_el$101, _v$31, _p$.t);
                 return _p$;
               }, {
                 e: void 0,
                 t: void 0
               });
-              return _el$76;
+              return _el$97;
             })()
           }));
-          return _el$44;
+          return _el$51;
         }
       }), null);
-      (0, import_web5.effect)((_p$) => {
-        var _v$ = badgeStyle, _v$2 = badgeStyle, _v$3 = {
+      (0, import_web6.effect)((_p$) => {
+        var _v$4 = badgeStyle, _v$5 = badgeStyle, _v$6 = {
           ...badgeStyle,
           ...stateColors("running")
-        }, _v$4 = {
+        }, _v$7 = {
           ...badgeStyle,
           ...stateColors("queued")
-        }, _v$5 = sectionStyle, _v$6 = headingStyle, _v$7 = labelStyle, _v$8 = sectionStyle, _v$9 = headingStyle, _v$0 = labelStyle, _v$1 = {
-          ...labelStyle
-        }, _v$10 = {
-          ...labelStyle
-        }, _v$11 = {
-          ...labelStyle
-        }, _v$12 = {
+        }, _v$8 = sectionStyle, _v$9 = headingStyle, _v$0 = labelStyle, _v$1 = sectionStyle, _v$10 = headingStyle, _v$11 = labelStyle, _v$12 = {
           ...labelStyle
         }, _v$13 = {
           ...labelStyle
@@ -1090,36 +1173,42 @@ function Manager(props) {
           ...labelStyle
         }, _v$16 = {
           ...labelStyle
-        }, _v$17 = sectionStyle, _v$18 = headingStyle, _v$19 = {
+        }, _v$17 = {
+          ...labelStyle
+        }, _v$18 = {
+          ...labelStyle
+        }, _v$19 = {
+          ...labelStyle
+        }, _v$20 = sectionStyle, _v$21 = headingStyle, _v$22 = {
           ...badgeStyle,
           ...stateColors("running")
-        }, _v$20 = {
+        }, _v$23 = {
           ...badgeStyle,
           ...stateColors("queued")
-        }, _v$21 = labelStyle;
-        _p$.e = (0, import_web4.style)(_el$7, _v$, _p$.e);
-        _p$.t = (0, import_web4.style)(_el$9, _v$2, _p$.t);
-        _p$.a = (0, import_web4.style)(_el$1, _v$3, _p$.a);
-        _p$.o = (0, import_web4.style)(_el$11, _v$4, _p$.o);
-        _p$.i = (0, import_web4.style)(_el$13, _v$5, _p$.i);
-        _p$.n = (0, import_web4.style)(_el$14, _v$6, _p$.n);
-        _p$.s = (0, import_web4.style)(_el$15, _v$7, _p$.s);
-        _p$.h = (0, import_web4.style)(_el$17, _v$8, _p$.h);
-        _p$.r = (0, import_web4.style)(_el$18, _v$9, _p$.r);
-        _p$.d = (0, import_web4.style)(_el$19, _v$0, _p$.d);
-        _p$.l = (0, import_web4.style)(_el$20, _v$1, _p$.l);
-        _p$.u = (0, import_web4.style)(_el$23, _v$10, _p$.u);
-        _p$.c = (0, import_web4.style)(_el$25, _v$11, _p$.c);
-        _p$.w = (0, import_web4.style)(_el$27, _v$12, _p$.w);
-        _p$.m = (0, import_web4.style)(_el$29, _v$13, _p$.m);
-        _p$.f = (0, import_web4.style)(_el$31, _v$14, _p$.f);
-        _p$.y = (0, import_web4.style)(_el$33, _v$15, _p$.y);
-        _p$.g = (0, import_web4.style)(_el$35, _v$16, _p$.g);
-        _p$.p = (0, import_web4.style)(_el$36, _v$17, _p$.p);
-        _p$.b = (0, import_web4.style)(_el$38, _v$18, _p$.b);
-        _p$.T = (0, import_web4.style)(_el$39, _v$19, _p$.T);
-        _p$.A = (0, import_web4.style)(_el$41, _v$20, _p$.A);
-        _p$.O = (0, import_web4.style)(_el$43, _v$21, _p$.O);
+        }, _v$24 = labelStyle;
+        _p$.e = (0, import_web5.style)(_el$7, _v$4, _p$.e);
+        _p$.t = (0, import_web5.style)(_el$9, _v$5, _p$.t);
+        _p$.a = (0, import_web5.style)(_el$1, _v$6, _p$.a);
+        _p$.o = (0, import_web5.style)(_el$11, _v$7, _p$.o);
+        _p$.i = (0, import_web5.style)(_el$20, _v$8, _p$.i);
+        _p$.n = (0, import_web5.style)(_el$21, _v$9, _p$.n);
+        _p$.s = (0, import_web5.style)(_el$22, _v$0, _p$.s);
+        _p$.h = (0, import_web5.style)(_el$24, _v$1, _p$.h);
+        _p$.r = (0, import_web5.style)(_el$25, _v$10, _p$.r);
+        _p$.d = (0, import_web5.style)(_el$26, _v$11, _p$.d);
+        _p$.l = (0, import_web5.style)(_el$27, _v$12, _p$.l);
+        _p$.u = (0, import_web5.style)(_el$30, _v$13, _p$.u);
+        _p$.c = (0, import_web5.style)(_el$32, _v$14, _p$.c);
+        _p$.w = (0, import_web5.style)(_el$34, _v$15, _p$.w);
+        _p$.m = (0, import_web5.style)(_el$36, _v$16, _p$.m);
+        _p$.f = (0, import_web5.style)(_el$38, _v$17, _p$.f);
+        _p$.y = (0, import_web5.style)(_el$40, _v$18, _p$.y);
+        _p$.g = (0, import_web5.style)(_el$42, _v$19, _p$.g);
+        _p$.p = (0, import_web5.style)(_el$43, _v$20, _p$.p);
+        _p$.b = (0, import_web5.style)(_el$45, _v$21, _p$.b);
+        _p$.T = (0, import_web5.style)(_el$46, _v$22, _p$.T);
+        _p$.A = (0, import_web5.style)(_el$48, _v$23, _p$.A);
+        _p$.O = (0, import_web5.style)(_el$50, _v$24, _p$.O);
         return _p$;
       }, {
         e: void 0,
@@ -1426,36 +1515,36 @@ function AgentForm(props) {
     return q ? all.filter((s) => `${s.id} ${s.status}`.toLowerCase().includes(q)) : all;
   });
   const capabilityGroup = (title, hint, children) => (() => {
-    var _el$94 = _tmpl$18(), _el$95 = _el$94.firstChild, _el$96 = _el$95.nextSibling, _el$97 = _el$96.nextSibling;
-    (0, import_web6.insert)(_el$95, title);
-    (0, import_web6.insert)(_el$96, hint);
-    (0, import_web6.insert)(_el$97, children);
-    (0, import_web5.effect)((_$p) => (0, import_web4.style)(_el$96, labelStyle, _$p));
-    return _el$94;
+    var _el$115 = _tmpl$22(), _el$116 = _el$115.firstChild, _el$117 = _el$116.nextSibling, _el$118 = _el$117.nextSibling;
+    (0, import_web7.insert)(_el$116, title);
+    (0, import_web7.insert)(_el$117, hint);
+    (0, import_web7.insert)(_el$118, children);
+    (0, import_web6.effect)((_$p) => (0, import_web5.style)(_el$117, labelStyle, _$p));
+    return _el$115;
   })();
-  return (0, import_web8.createComponent)(ctx.ui.Dialog, {
+  return (0, import_web9.createComponent)(ctx.ui.Dialog, {
     title: existing ? "Edit subagent" : "Add subagent",
     size: "large",
     get footer() {
       return (() => {
-        var _el$148 = _tmpl$25(), _el$149 = _el$148.firstChild, _el$150 = _el$149.nextSibling;
-        (0, import_web6.insert)(_el$149, (0, import_web8.createComponent)(import_solid_js.Show, {
+        var _el$169 = _tmpl$29(), _el$170 = _el$169.firstChild, _el$171 = _el$170.nextSibling;
+        (0, import_web7.insert)(_el$170, (0, import_web9.createComponent)(import_solid_js.Show, {
           get when() {
             return Boolean(existing && props.onDelete);
           },
           get children() {
-            return (0, import_web8.createComponent)(ctx.ui.Button, {
+            return (0, import_web9.createComponent)(ctx.ui.Button, {
               variant: "danger",
               onClick: () => props.onDelete?.(),
               children: "Delete subagent"
             });
           }
         }));
-        (0, import_web6.insert)(_el$150, (0, import_web8.createComponent)(ctx.ui.Button, {
+        (0, import_web7.insert)(_el$171, (0, import_web9.createComponent)(ctx.ui.Button, {
           onClick: () => void guardedClose(),
           children: "Cancel"
         }), null);
-        (0, import_web6.insert)(_el$150, (0, import_web8.createComponent)(ctx.ui.Button, {
+        (0, import_web7.insert)(_el$171, (0, import_web9.createComponent)(ctx.ui.Button, {
           variant: "contrast",
           get busy() {
             return saving();
@@ -1463,22 +1552,22 @@ function AgentForm(props) {
           onClick: () => void save(),
           children: "Save"
         }), null);
-        return _el$148;
+        return _el$169;
       })();
     },
     get children() {
-      var _el$98 = _tmpl$24(), _el$100 = _el$98.firstChild, _el$101 = _el$100.firstChild, _el$102 = _el$101.nextSibling, _el$103 = _el$102.firstChild, _el$104 = _el$103.firstChild, _el$105 = _el$103.nextSibling, _el$106 = _el$105.firstChild, _el$107 = _el$100.nextSibling, _el$108 = _el$107.firstChild, _el$110 = _el$108.nextSibling, _el$111 = _el$110.firstChild, _el$112 = _el$111.firstChild, _el$113 = _el$110.nextSibling, _el$114 = _el$113.firstChild, _el$115 = _el$114.nextSibling, _el$116 = _el$113.nextSibling, _el$117 = _el$116.firstChild, _el$118 = _el$107.nextSibling, _el$119 = _el$118.firstChild, _el$120 = _el$119.nextSibling, _el$121 = _el$120.nextSibling, _el$122 = _el$121.firstChild, _el$123 = _el$122.nextSibling, _el$124 = _el$123.firstChild, _el$125 = _el$123.nextSibling, _el$126 = _el$125.firstChild, _el$127 = _el$126.nextSibling, _el$128 = _el$127.nextSibling, _el$132 = _el$125.nextSibling, _el$133 = _el$132.firstChild, _el$134 = _el$133.nextSibling, _el$135 = _el$121.nextSibling, _el$136 = _el$135.firstChild, _el$137 = _el$136.nextSibling, _el$138 = _el$137.nextSibling, _el$139 = _el$138.firstChild, _el$140 = _el$139.nextSibling, _el$141 = _el$140.nextSibling, _el$142 = _el$118.nextSibling, _el$143 = _el$142.firstChild, _el$144 = _el$143.nextSibling, _el$145 = _el$144.nextSibling;
-      (0, import_web6.insert)(_el$98, (0, import_web8.createComponent)(import_solid_js.Show, {
+      var _el$119 = _tmpl$28(), _el$121 = _el$119.firstChild, _el$122 = _el$121.firstChild, _el$123 = _el$122.nextSibling, _el$124 = _el$123.firstChild, _el$125 = _el$124.firstChild, _el$126 = _el$124.nextSibling, _el$127 = _el$126.firstChild, _el$128 = _el$121.nextSibling, _el$129 = _el$128.firstChild, _el$131 = _el$129.nextSibling, _el$132 = _el$131.firstChild, _el$133 = _el$132.firstChild, _el$134 = _el$131.nextSibling, _el$135 = _el$134.firstChild, _el$136 = _el$135.nextSibling, _el$137 = _el$134.nextSibling, _el$138 = _el$137.firstChild, _el$139 = _el$128.nextSibling, _el$140 = _el$139.firstChild, _el$141 = _el$140.nextSibling, _el$142 = _el$141.nextSibling, _el$143 = _el$142.firstChild, _el$144 = _el$143.nextSibling, _el$145 = _el$144.firstChild, _el$146 = _el$144.nextSibling, _el$147 = _el$146.firstChild, _el$148 = _el$147.nextSibling, _el$149 = _el$148.nextSibling, _el$153 = _el$146.nextSibling, _el$154 = _el$153.firstChild, _el$155 = _el$154.nextSibling, _el$156 = _el$142.nextSibling, _el$157 = _el$156.firstChild, _el$158 = _el$157.nextSibling, _el$159 = _el$158.nextSibling, _el$160 = _el$159.firstChild, _el$161 = _el$160.nextSibling, _el$162 = _el$161.nextSibling, _el$163 = _el$139.nextSibling, _el$164 = _el$163.firstChild, _el$165 = _el$164.nextSibling, _el$166 = _el$165.nextSibling;
+      (0, import_web7.insert)(_el$119, (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return error();
         },
         get children() {
-          var _el$99 = _tmpl$19();
-          (0, import_web6.insert)(_el$99, error);
-          return _el$99;
+          var _el$120 = _tmpl$23();
+          (0, import_web7.insert)(_el$120, error);
+          return _el$120;
         }
-      }), _el$100);
-      (0, import_web6.insert)(_el$103, (0, import_web8.createComponent)(ctx.ui.TextInput, {
+      }), _el$121);
+      (0, import_web7.insert)(_el$124, (0, import_web9.createComponent)(ctx.ui.TextInput, {
         label: "Name",
         get value() {
           return name();
@@ -1486,7 +1575,7 @@ function AgentForm(props) {
         onInput: setName,
         autofocus: true
       }), null);
-      (0, import_web6.insert)(_el$105, (0, import_web8.createComponent)(ctx.ui.TextInput, {
+      (0, import_web7.insert)(_el$126, (0, import_web9.createComponent)(ctx.ui.TextInput, {
         label: "Description",
         placeholder: "What this subagent is for (e.g. debug, design, docs)",
         get value() {
@@ -1494,18 +1583,18 @@ function AgentForm(props) {
         },
         onInput: setDescription
       }), null);
-      (0, import_web6.insert)(_el$107, (0, import_web8.createComponent)(import_solid_js.Show, {
+      (0, import_web7.insert)(_el$128, (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return ROLE_PRESETS[role()]?.description;
         },
         get children() {
-          var _el$109 = _tmpl$20();
-          (0, import_web6.insert)(_el$109, () => ROLE_PRESETS[role()]?.description);
-          (0, import_web5.effect)((_$p) => (0, import_web4.style)(_el$109, labelStyle, _$p));
-          return _el$109;
+          var _el$130 = _tmpl$24();
+          (0, import_web7.insert)(_el$130, () => ROLE_PRESETS[role()]?.description);
+          (0, import_web6.effect)((_$p) => (0, import_web5.style)(_el$130, labelStyle, _$p));
+          return _el$130;
         }
-      }), _el$110);
-      (0, import_web6.insert)(_el$111, (0, import_web8.createComponent)(ctx.ui.Select, {
+      }), _el$131);
+      (0, import_web7.insert)(_el$132, (0, import_web9.createComponent)(ctx.ui.Select, {
         label: "Role",
         get value() {
           return role();
@@ -1518,13 +1607,13 @@ function AgentForm(props) {
         },
         onChange: setRole
       }), null);
-      (0, import_web6.insert)(_el$110, (0, import_web8.createComponent)(ctx.ui.Button, {
+      (0, import_web7.insert)(_el$131, (0, import_web9.createComponent)(ctx.ui.Button, {
         size: "small",
         onClick: () => void applyPreset(),
         children: "Apply role preset"
       }), null);
-      _el$115.$$input = (event) => setInstructions(event.currentTarget.value);
-      (0, import_web6.insert)(_el$116, (0, import_web8.createComponent)(ctx.ui.TextInput, {
+      _el$136.$$input = (event) => setInstructions(event.currentTarget.value);
+      (0, import_web7.insert)(_el$137, (0, import_web9.createComponent)(ctx.ui.TextInput, {
         label: "Keywords (routing hints)",
         placeholder: "comma separated, e.g. debug, error, stacktrace",
         get value() {
@@ -1532,9 +1621,9 @@ function AgentForm(props) {
         },
         onInput: setKeywords
       }), null);
-      _el$122.$$input = (e) => setModelQuery(e.currentTarget.value);
-      _el$123.addEventListener("change", (e) => pickModel(e.currentTarget.value));
-      (0, import_web6.insert)(_el$123, (0, import_web8.createComponent)(import_solid_js.For, {
+      _el$143.$$input = (e) => setModelQuery(e.currentTarget.value);
+      _el$144.addEventListener("change", (e) => pickModel(e.currentTarget.value));
+      (0, import_web7.insert)(_el$144, (0, import_web9.createComponent)(import_solid_js.For, {
         get each() {
           return filteredModels();
         },
@@ -1542,48 +1631,48 @@ function AgentForm(props) {
           const val = `${m.providerID}/${m.modelID}`;
           const label = m.manual ? `${m.providerID} / ${m.modelID} (manual entry)` : `${m.providerID} / ${m.name}  (${m.modelID})`;
           return (() => {
-            var _el$151 = _tmpl$26();
-            _el$151.value = val;
-            (0, import_web6.insert)(_el$151, label);
-            return _el$151;
+            var _el$172 = _tmpl$30();
+            _el$172.value = val;
+            (0, import_web7.insert)(_el$172, label);
+            return _el$172;
           })();
         }
       }), null);
-      (0, import_web6.insert)(_el$127, () => modelValue() || "Session default (inherit)");
-      (0, import_web6.insert)(_el$125, (() => {
-        var _c$7 = (0, import_web3.memo)(() => !!selectedModelInfo()?.name);
-        return () => _c$7() ? [" \xB7 ", (0, import_web3.memo)(() => selectedModelInfo().name)] : null;
-      })(), _el$128);
-      (0, import_web6.insert)(_el$125, (() => {
-        var _c$8 = (0, import_web3.memo)(() => !!models().length);
-        return () => _c$8() ? `${filteredModels().length}/${models().length} shown` : modelsError() ? "Model list unavailable" : "Loading models...";
+      (0, import_web7.insert)(_el$148, () => modelValue() || "Session default (inherit)");
+      (0, import_web7.insert)(_el$146, (() => {
+        var _c$8 = (0, import_web4.memo)(() => !!selectedModelInfo()?.name);
+        return () => _c$8() ? [" \xB7 ", (0, import_web4.memo)(() => selectedModelInfo().name)] : null;
+      })(), _el$149);
+      (0, import_web7.insert)(_el$146, (() => {
+        var _c$9 = (0, import_web4.memo)(() => !!models().length);
+        return () => _c$9() ? `${filteredModels().length}/${models().length} shown` : modelsError() ? "Model list unavailable" : "Loading models...";
       })(), null);
-      (0, import_web6.insert)(_el$121, (0, import_web8.createComponent)(import_solid_js.Show, {
+      (0, import_web7.insert)(_el$142, (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return modelsError();
         },
         get children() {
-          var _el$129 = _tmpl$21();
-          (0, import_web6.insert)(_el$129, modelsError);
-          return _el$129;
+          var _el$150 = _tmpl$25();
+          (0, import_web7.insert)(_el$150, modelsError);
+          return _el$150;
         }
-      }), _el$132);
-      (0, import_web6.insert)(_el$121, (0, import_web8.createComponent)(import_solid_js.Show, {
+      }), _el$153);
+      (0, import_web7.insert)(_el$142, (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return variantOptions().length > 0;
         },
         get fallback() {
           return (() => {
-            var _el$152 = _tmpl$27();
-            (0, import_web5.effect)((_$p) => (0, import_web4.style)(_el$152, {
+            var _el$173 = _tmpl$31();
+            (0, import_web6.effect)((_$p) => (0, import_web5.style)(_el$173, {
               ...labelStyle
             }, _$p));
-            return _el$152;
+            return _el$173;
           })();
         },
         get children() {
-          var _el$130 = _tmpl$22(), _el$131 = _el$130.firstChild;
-          (0, import_web6.insert)(_el$130, (0, import_web8.createComponent)(ctx.ui.Select, {
+          var _el$151 = _tmpl$26(), _el$152 = _el$151.firstChild;
+          (0, import_web7.insert)(_el$151, (0, import_web9.createComponent)(ctx.ui.Select, {
             label: "Variant",
             get value() {
               return variant();
@@ -1599,20 +1688,20 @@ function AgentForm(props) {
             },
             onChange: (value) => setVariant(value)
           }), null);
-          (0, import_web5.effect)((_$p) => (0, import_web4.style)(_el$131, {
+          (0, import_web6.effect)((_$p) => (0, import_web5.style)(_el$152, {
             ...labelStyle
           }, _$p));
-          return _el$130;
+          return _el$151;
         }
-      }), _el$132);
-      (0, import_web6.insert)(_el$134, () => modelLabel(modelValue() ? {
+      }), _el$153);
+      (0, import_web7.insert)(_el$155, () => modelLabel(modelValue() ? {
         providerID: providerID().trim(),
         modelID: modelID().trim(),
         ...variant().trim() ? {
           variant: variant().trim()
         } : {}
       } : null));
-      (0, import_web6.insert)(_el$139, (0, import_web8.createComponent)(ctx.ui.TextInput, {
+      (0, import_web7.insert)(_el$160, (0, import_web9.createComponent)(ctx.ui.TextInput, {
         label: "Provider ID",
         placeholder: "providerID",
         get value() {
@@ -1623,7 +1712,7 @@ function AgentForm(props) {
           syncPick(v, modelID());
         }
       }));
-      (0, import_web6.insert)(_el$140, (0, import_web8.createComponent)(ctx.ui.TextInput, {
+      (0, import_web7.insert)(_el$161, (0, import_web9.createComponent)(ctx.ui.TextInput, {
         label: "Model ID",
         placeholder: "modelID",
         get value() {
@@ -1634,7 +1723,7 @@ function AgentForm(props) {
           syncPick(providerID(), v);
         }
       }));
-      (0, import_web6.insert)(_el$141, (0, import_web8.createComponent)(ctx.ui.TextInput, {
+      (0, import_web7.insert)(_el$162, (0, import_web9.createComponent)(ctx.ui.TextInput, {
         label: "Variant",
         placeholder: "optional",
         get value() {
@@ -1642,135 +1731,135 @@ function AgentForm(props) {
         },
         onInput: setVariant
       }));
-      _el$145.$$input = (e) => setCapQuery(e.currentTarget.value);
-      (0, import_web6.insert)(_el$142, (0, import_web8.createComponent)(import_solid_js.Show, {
+      _el$166.$$input = (e) => setCapQuery(e.currentTarget.value);
+      (0, import_web7.insert)(_el$163, (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return catalogError();
         },
         get children() {
-          var _el$146 = _tmpl$23(), _el$147 = _el$146.firstChild;
-          (0, import_web6.insert)(_el$146, catalogError, null);
-          return _el$146;
+          var _el$167 = _tmpl$27(), _el$168 = _el$167.firstChild;
+          (0, import_web7.insert)(_el$167, catalogError, null);
+          return _el$167;
         }
       }), null);
-      (0, import_web6.insert)(_el$142, () => capabilityGroup("Skills", "Installed skills this subagent may load.", (0, import_web8.createComponent)(import_solid_js.Show, {
+      (0, import_web7.insert)(_el$163, () => capabilityGroup("Skills", "Installed skills this subagent may load.", (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return filteredSkills().length > 0;
         },
         get fallback() {
           return (() => {
-            var _el$153 = _tmpl$28();
-            (0, import_web5.effect)((_$p) => (0, import_web4.style)(_el$153, labelStyle, _$p));
-            return _el$153;
+            var _el$174 = _tmpl$32();
+            (0, import_web6.effect)((_$p) => (0, import_web5.style)(_el$174, labelStyle, _$p));
+            return _el$174;
           })();
         },
         get children() {
-          return (0, import_web8.createComponent)(import_solid_js.For, {
+          return (0, import_web9.createComponent)(import_solid_js.For, {
             get each() {
               return filteredSkills();
             },
             children: (skill) => (() => {
-              var _el$154 = _tmpl$30(), _el$155 = _el$154.firstChild, _el$156 = _el$155.nextSibling, _el$157 = _el$156.firstChild, _el$158 = _el$157.nextSibling;
-              _el$155.addEventListener("change", (e) => toggleDenied(setDeniedSkills, deniedSkills, skill.id, e.currentTarget.checked));
-              (0, import_web6.insert)(_el$157, () => skill.name || skill.id);
-              (0, import_web6.insert)(_el$158, () => skill.id);
-              (0, import_web6.insert)(_el$156, (0, import_web8.createComponent)(import_solid_js.Show, {
+              var _el$175 = _tmpl$34(), _el$176 = _el$175.firstChild, _el$177 = _el$176.nextSibling, _el$178 = _el$177.firstChild, _el$179 = _el$178.nextSibling;
+              _el$176.addEventListener("change", (e) => toggleDenied(setDeniedSkills, deniedSkills, skill.id, e.currentTarget.checked));
+              (0, import_web7.insert)(_el$178, () => skill.name || skill.id);
+              (0, import_web7.insert)(_el$179, () => skill.id);
+              (0, import_web7.insert)(_el$177, (0, import_web9.createComponent)(import_solid_js.Show, {
                 get when() {
                   return skill.description;
                 },
                 get children() {
-                  var _el$159 = _tmpl$29();
-                  (0, import_web6.insert)(_el$159, () => String(skill.description).slice(0, 140));
-                  return _el$159;
+                  var _el$180 = _tmpl$33();
+                  (0, import_web7.insert)(_el$180, () => String(skill.description).slice(0, 140));
+                  return _el$180;
                 }
               }), null);
-              (0, import_web5.effect)(() => _el$155.checked = !deniedSkills().includes(skill.id));
-              return _el$154;
+              (0, import_web6.effect)(() => _el$176.checked = !deniedSkills().includes(skill.id));
+              return _el$175;
             })()
           });
         }
       })), null);
-      (0, import_web6.insert)(_el$142, () => capabilityGroup("MCP servers", "Installed MCP servers this subagent may use.", (0, import_web8.createComponent)(import_solid_js.Show, {
+      (0, import_web7.insert)(_el$163, () => capabilityGroup("MCP servers", "Installed MCP servers this subagent may use.", (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return filteredMcp().length > 0;
         },
         get fallback() {
           return (() => {
-            var _el$160 = _tmpl$31();
-            (0, import_web5.effect)((_$p) => (0, import_web4.style)(_el$160, labelStyle, _$p));
-            return _el$160;
+            var _el$181 = _tmpl$35();
+            (0, import_web6.effect)((_$p) => (0, import_web5.style)(_el$181, labelStyle, _$p));
+            return _el$181;
           })();
         },
         get children() {
-          return (0, import_web8.createComponent)(import_solid_js.For, {
+          return (0, import_web9.createComponent)(import_solid_js.For, {
             get each() {
               return filteredMcp();
             },
             children: (server) => (() => {
-              var _el$161 = _tmpl$32(), _el$162 = _el$161.firstChild, _el$163 = _el$162.nextSibling, _el$164 = _el$163.firstChild, _el$165 = _el$164.nextSibling, _el$166 = _el$165.nextSibling;
-              _el$162.addEventListener("change", (e) => toggleDenied(setDeniedMcp, deniedMcp, server.name, e.currentTarget.checked));
-              (0, import_web6.insert)(_el$164, () => server.title || server.name);
-              (0, import_web6.insert)(_el$165, () => server.name);
-              (0, import_web6.insert)(_el$166, () => server.status);
-              (0, import_web5.effect)(() => _el$162.checked = !deniedMcp().includes(server.name));
-              return _el$161;
+              var _el$182 = _tmpl$36(), _el$183 = _el$182.firstChild, _el$184 = _el$183.nextSibling, _el$185 = _el$184.firstChild, _el$186 = _el$185.nextSibling, _el$187 = _el$186.nextSibling;
+              _el$183.addEventListener("change", (e) => toggleDenied(setDeniedMcp, deniedMcp, server.name, e.currentTarget.checked));
+              (0, import_web7.insert)(_el$185, () => server.title || server.name);
+              (0, import_web7.insert)(_el$186, () => server.name);
+              (0, import_web7.insert)(_el$187, () => server.status);
+              (0, import_web6.effect)(() => _el$183.checked = !deniedMcp().includes(server.name));
+              return _el$182;
             })()
           });
         }
       })), null);
-      (0, import_web6.insert)(_el$142, () => capabilityGroup("Plugins", "Installed (non-built-in) plugins this subagent may use.", (0, import_web8.createComponent)(import_solid_js.Show, {
+      (0, import_web7.insert)(_el$163, () => capabilityGroup("Plugins", "Installed (non-built-in) plugins this subagent may use.", (0, import_web9.createComponent)(import_solid_js.Show, {
         get when() {
           return filteredPlugins().length > 0;
         },
         get fallback() {
           return (() => {
-            var _el$167 = _tmpl$33();
-            (0, import_web5.effect)((_$p) => (0, import_web4.style)(_el$167, labelStyle, _$p));
-            return _el$167;
+            var _el$188 = _tmpl$37();
+            (0, import_web6.effect)((_$p) => (0, import_web5.style)(_el$188, labelStyle, _$p));
+            return _el$188;
           })();
         },
         get children() {
-          return (0, import_web8.createComponent)(import_solid_js.For, {
+          return (0, import_web9.createComponent)(import_solid_js.For, {
             get each() {
               return filteredPlugins();
             },
             children: (plugin) => (() => {
-              var _el$168 = _tmpl$34(), _el$169 = _el$168.firstChild, _el$170 = _el$169.nextSibling, _el$171 = _el$170.nextSibling;
-              _el$169.addEventListener("change", (e) => toggleDenied(setDeniedPlugins, deniedPlugins, plugin.id, e.currentTarget.checked));
-              (0, import_web6.insert)(_el$170, () => plugin.id);
-              (0, import_web6.insert)(_el$171, () => plugin.status);
-              (0, import_web5.effect)(() => _el$169.checked = !deniedPlugins().includes(plugin.id));
-              return _el$168;
+              var _el$189 = _tmpl$38(), _el$190 = _el$189.firstChild, _el$191 = _el$190.nextSibling, _el$192 = _el$191.nextSibling;
+              _el$190.addEventListener("change", (e) => toggleDenied(setDeniedPlugins, deniedPlugins, plugin.id, e.currentTarget.checked));
+              (0, import_web7.insert)(_el$191, () => plugin.id);
+              (0, import_web7.insert)(_el$192, () => plugin.status);
+              (0, import_web6.effect)(() => _el$190.checked = !deniedPlugins().includes(plugin.id));
+              return _el$189;
             })()
           });
         }
       })), null);
-      (0, import_web5.effect)((_p$) => {
-        var _v$27 = headingStyle, _v$28 = {
+      (0, import_web6.effect)((_p$) => {
+        var _v$32 = headingStyle, _v$33 = {
           ...labelStyle
-        }, _v$29 = {
+        }, _v$34 = {
           ...labelStyle
-        }, _v$30 = headingStyle, _v$31 = {
+        }, _v$35 = headingStyle, _v$36 = {
           ...labelStyle
-        }, _v$32 = {
+        }, _v$37 = {
           ...labelStyle
-        }, _v$33 = headingStyle, _v$34 = capInputStyle, _v$35 = {
+        }, _v$38 = headingStyle, _v$39 = capInputStyle, _v$40 = {
           ...labelStyle
-        }, _v$36 = headingStyle, _v$37 = labelStyle, _v$38 = {
+        }, _v$41 = headingStyle, _v$42 = labelStyle, _v$43 = {
           ...capInputStyle
         };
-        _p$.e = (0, import_web4.style)(_el$101, _v$27, _p$.e);
-        _p$.t = (0, import_web4.style)(_el$104, _v$28, _p$.t);
-        _p$.a = (0, import_web4.style)(_el$106, _v$29, _p$.a);
-        _p$.o = (0, import_web4.style)(_el$108, _v$30, _p$.o);
-        _p$.i = (0, import_web4.style)(_el$112, _v$31, _p$.i);
-        _p$.n = (0, import_web4.style)(_el$117, _v$32, _p$.n);
-        _p$.s = (0, import_web4.style)(_el$119, _v$33, _p$.s);
-        _p$.h = (0, import_web4.style)(_el$122, _v$34, _p$.h);
-        _p$.r = (0, import_web4.style)(_el$137, _v$35, _p$.r);
-        _p$.d = (0, import_web4.style)(_el$143, _v$36, _p$.d);
-        _p$.l = (0, import_web4.style)(_el$144, _v$37, _p$.l);
-        _p$.u = (0, import_web4.style)(_el$145, _v$38, _p$.u);
+        _p$.e = (0, import_web5.style)(_el$122, _v$32, _p$.e);
+        _p$.t = (0, import_web5.style)(_el$125, _v$33, _p$.t);
+        _p$.a = (0, import_web5.style)(_el$127, _v$34, _p$.a);
+        _p$.o = (0, import_web5.style)(_el$129, _v$35, _p$.o);
+        _p$.i = (0, import_web5.style)(_el$133, _v$36, _p$.i);
+        _p$.n = (0, import_web5.style)(_el$138, _v$37, _p$.n);
+        _p$.s = (0, import_web5.style)(_el$140, _v$38, _p$.s);
+        _p$.h = (0, import_web5.style)(_el$143, _v$39, _p$.h);
+        _p$.r = (0, import_web5.style)(_el$158, _v$40, _p$.r);
+        _p$.d = (0, import_web5.style)(_el$164, _v$41, _p$.d);
+        _p$.l = (0, import_web5.style)(_el$165, _v$42, _p$.l);
+        _p$.u = (0, import_web5.style)(_el$166, _v$43, _p$.u);
         return _p$;
       }, {
         e: void 0,
@@ -1786,11 +1875,11 @@ function AgentForm(props) {
         l: void 0,
         u: void 0
       });
-      (0, import_web5.effect)(() => _el$115.value = instructions());
-      (0, import_web5.effect)(() => _el$122.value = modelQuery());
-      (0, import_web5.effect)(() => _el$123.value = modelPick());
-      (0, import_web5.effect)(() => _el$145.value = capQuery());
-      return _el$98;
+      (0, import_web6.effect)(() => _el$136.value = instructions());
+      (0, import_web6.effect)(() => _el$143.value = modelQuery());
+      (0, import_web6.effect)(() => _el$144.value = modelPick());
+      (0, import_web6.effect)(() => _el$166.value = capQuery());
+      return _el$119;
     }
   });
 }

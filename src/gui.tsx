@@ -431,6 +431,42 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
           <span style={{ ...badgeStyle, ...stateColors("queued") }}>{queuedCount()} queued</span>
         </div>
 
+        <Show when={runningCount() > 0 || queuedCount() > 0}>
+          <div style={sectionStyle}>
+            <div style={headingStyle}>Live now</div>
+            <div style={labelStyle}>{runningCount()} running · {queuedCount()} queued — updates live.</div>
+            <div style={{ "margin-top": "8px" }}>
+              <For each={runs().filter((run: Any) => run.state === "running" || run.state === "queued")}>
+                {(run: Any) => (
+                  <div style={{ display: "flex", gap: "10px", "align-items": "flex-start", padding: "7px 0", "border-top": "1px solid rgba(128,128,128,0.16)" }}>
+                    <span style={{ width: "8px", height: "8px", "border-radius": "50%", "margin-top": "5px", "flex": "none", background: run.state === "running" ? "var(--accent, #888)" : "rgba(128,128,128,0.55)" }} />
+                    <div style={{ flex: 1, "min-width": 0 }}>
+                      <div style={{ display: "flex", gap: "8px", "align-items": "center", "flex-wrap": "wrap" }}>
+                        <strong style={{ "font-size": "13px" }}>{run.agentName}</strong>
+                        <span style={{ ...badgeStyle, ...stateColors(String(run.state ?? "")) }}>{stateLabel(String(run.state ?? ""))}</span>
+                        <span style={{ opacity: 0.72, "font-size": "11px", "font-family": "ui-monospace, monospace" }}>{modelLabel(run.actualModel ?? run.model)}</span>
+                        <span style={{ opacity: 0.7, "font-size": "11px" }}>{runTiming(run)}</span>
+                        <Show when={run.state === "queued" && queuePosition(run.runID) > 0}>
+                          <span style={{ opacity: 0.7, "font-size": "11px" }}>#{queuePosition(run.runID)} in queue</span>
+                        </Show>
+                      </div>
+                      <div style={{ opacity: 0.75, "font-size": "12px", "margin-top": "2px" }}>{run.task}</div>
+                      <Show when={run.state === "running"}>
+                        <div style={{ "font-size": "12px", "margin-top": "2px", "font-family": "ui-monospace, monospace", "white-space": "pre-wrap", "word-break": "break-all" }}>
+                          {run.activity ? `Now: ${run.activity}` : (run.phase ?? "Working…")}
+                        </div>
+                      </Show>
+                    </div>
+                    <Show when={run.state === "queued" || run.state === "running"}>
+                      <ctx.ui.Button size="small" variant="danger" onClick={() => void cancel(run)}>Cancel</ctx.ui.Button>
+                    </Show>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        </Show>
+
         <div style={sectionStyle}>
           <div style={headingStyle}>Agents</div>
           <div style={labelStyle}>Off agents cannot run. Edit changes model, role, rules, and capabilities. Delete removes the agent for good.</div>
@@ -631,7 +667,7 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
                         {run.error
                           ? `Problem${failureLabel(run.failureKind) ? ` (${failureLabel(run.failureKind)})` : ""}: ${run.error}`
                           : run.state === "running"
-                            ? (run.summary ? `Working: ${run.summary}` : (run.phase ?? "Working..."))
+                            ? (run.activity ? `Now: ${run.activity}` : run.summary ? `Working: ${run.summary}` : (run.phase ?? "Working..."))
                             : run.state === "queued"
                               ? "Waiting in queue"
                               : (run.summary || "Finished")}

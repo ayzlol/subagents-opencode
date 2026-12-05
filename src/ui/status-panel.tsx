@@ -68,7 +68,10 @@ export function StatusPanel(props: { panel: PanelInput; runs: RunRecord[]; confi
       >
         <For each={ordered()}>
           {(run) => {
-            const detail = run.summary ?? run.error ?? "";
+            const detail =
+              run.state === "running" && run.activity
+                ? `now: ${run.activity}`
+                : (run.summary ?? run.error ?? "");
             return (
               <box flexDirection="column" marginTop={1}>
                 <text>

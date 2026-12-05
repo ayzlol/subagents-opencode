@@ -14,6 +14,7 @@ const compile = spawnSync(
     tscBin,
     "src/core/runner.ts",
     "src/core/run-tool.ts",
+    "src/core/summary.ts",
     "src/core/agents.ts",
     "src/config/validate.ts",
     "src/config/defaults.ts",

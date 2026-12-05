@@ -123,6 +123,8 @@ export interface RunRecord {
   actualModel?: ModelRef | null;
   /** Live stage while queued/running, e.g. "starting session". */
   phase?: string;
+  /** Latest observed activity, e.g. `bash: npm test` or a short assistant text snippet. */
+  activity?: string;
   /** 1 for the first try, 2 when auto-retried after a transient failure. */
   attempt?: number;
   /** Original run id when this run is an automatic retry of an earlier one. */

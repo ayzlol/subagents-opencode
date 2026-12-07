@@ -32,13 +32,17 @@
 
 ## Screenshots
 
-| Manager | Add subagent — identity |
+| Settings | Models |
 |---|---|
-| ![Subagents manager: routing, team style and recent runs](screenshots/screenshot-01-manager.png) | ![Add subagent: name, description, role and rules](screenshots/screenshot-02-add-subagent-identity.png) |
+| ![Subagents manager settings](screenshots/screenshot-01-settings.png) | ![Configured models](screenshots/screenshot-02-models.png) |
 
-| Model picker | Capabilities |
+| Creating a model | Creating a model — V1 |
 |---|---|
-| ![Add subagent: searchable model picker with the user's configured models](screenshots/screenshot-03-add-subagent-model.png) | ![Add subagent: per-agent skills, MCP servers and plugins](screenshots/screenshot-04-add-subagent-capabilities.png) |
+| ![Creating a model](screenshots/screenshot-03-create-model.png) | ![Creating a model, V1 flow](screenshots/screenshot-04-create-model-v1.png) |
+
+| Skills, MCP servers and plugin options |
+|---|
+| ![Per-agent skills, MCP servers and plugins](screenshots/screenshot-05-capabilities.png) |
 
 ## Compatibility
 

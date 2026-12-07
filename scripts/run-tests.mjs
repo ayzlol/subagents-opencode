@@ -19,6 +19,7 @@ const compile = spawnSync(
     "src/config/validate.ts",
     "src/config/defaults.ts",
     "src/config/types.ts",
+    "src/ui/model-catalog.ts",
     "--outDir",
     buildDir,
     "--module",

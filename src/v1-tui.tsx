@@ -5,6 +5,7 @@ import { mergeAgent, parseAgent, parseConfig } from "./config/validate.js"
 import { agentIDFor, modelLabel, type RunRecord, type SubagentConfig, type SubagentsConfig } from "./config/types.js"
 import { suggestRoute } from "./core/router.js"
 import { V1Bridge } from "./v1-bridge.js"
+import { openAgentForm } from "./ui/agent-form.js"
 
 function shortModel(model: { providerID: string; modelID: string } | null) {
   if (!model) return "no model"
@@ -86,39 +87,25 @@ async function tui(api: any, _options: any, _meta: any) {
   }
 
   const editAgent = async (agent?: SubagentConfig) => {
-    const base = agent ?? createAgent({ id: `agent_${Date.now().toString(36)}`, name: `Subagent ${config.agents.length+1}`, role: "custom", model: null, instructions: "", description: "", keywords: [] })
-    const name = await promptText("Subagent name", base.name, "Name")
-    if (name === null) return
-    const description = await promptText("Description", base.description, "Description")
-    if (description === null) return
-    const role = await promptText("Role (research/debug/code-review/testing/custom)", base.role, "Role")
-    if (role === null) return
-    const instructions = await promptText("Instructions", base.instructions, "System instructions")
-    if (instructions === null) return
-    const provider = await promptText("Provider ID (empty to keep none)", base.model?.providerID ?? "", "providerID")
-    if (provider === null) return
-    const model = provider.trim() ? await promptText("Model ID", base.model?.modelID ?? "", "modelID") : ""
-    if (model === null) return
-    const variant = provider.trim() ? await promptText("Variant (optional)", base.model?.variant ?? "", "variant") : ""
-    if (variant === null) return
-    const keywords = await promptText("Keywords (comma separated)", (base.keywords||[]).join(", "), "keywords")
-    if (keywords === null) return
-
-    const nextAgent: SubagentConfig = {
-      ...base,
-      name: name.trim() || base.name,
-      description: description.trim(),
-      role: (["research","debug","code-review","testing","custom"].includes(role.trim()) ? role.trim() : base.role) as any,
-      instructions: instructions.trim(),
-      model: provider.trim() && String(model).trim() ? { providerID: provider.trim(), modelID: String(model).trim(), ...(String(variant).trim() ? { variant: String(variant).trim() } : {}) } : null,
-      keywords: keywords.split(",").map((s) => s.trim()).filter(Boolean),
-    }
-    try {
-      const parsed = parseAgent(nextAgent)
-      await saveConfig(mergeAgent(config, parsed))
-    } catch (e: any) {
-      toast(e?.message ?? "Failed to save agent.", "error")
-    }
+    openAgentForm({
+      api,
+      agent,
+      onSave: async (draft) => {
+        try {
+          await refresh();
+          const parsed = parseAgent(draft);
+          await saveConfig(mergeAgent(config, parsed));
+          api.ui.dialog.clear();
+          toast("Subagent saved.", "success");
+          mainMenu();
+        } catch (e: any) {
+          return e?.message ?? "Failed to save agent.";
+        }
+      },
+      onCancel: () => {
+        mainMenu();
+      },
+    });
   }
 
   const listAgents = () => {

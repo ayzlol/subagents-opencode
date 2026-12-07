@@ -52,6 +52,11 @@ export function endEdit(state: FormState): FormState {
   return { ...state, editing: false };
 }
 
+/**
+ * Applies a text value to the fields edited as text (name, role, instructions).
+ * `model` and `enabled` have dedicated transitions (`setModel`, `toggleEnabled`)
+ * and are intentionally ignored here.
+ */
 export function setFieldValue(state: FormState, field: FormField, value: string): FormState {
   if (field === "name" || field === "instructions") {
     return withDraft(state, { ...state.draft, [field]: value.trim() });

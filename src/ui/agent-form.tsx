@@ -208,7 +208,6 @@ export function openAgentForm(options: AgentFormOptions): void {
   };
 
   const showForm = () => {
-    const snapshot = state();
     const Form = () => {
       useKeyboard((key: any) => {
         const name = key?.name;
@@ -235,7 +234,7 @@ export function openAgentForm(options: AgentFormOptions): void {
             <For each={FORM_FIELDS}>
               {(field, index) => (
                 <text>
-                  {`${index() === snapshot.active ? "›" : " "} ${FIELD_LABELS[field].padEnd(13)} ${fieldValue(snapshot, field)}`}
+                  {`${index() === state().active ? "›" : " "} ${FIELD_LABELS[field].padEnd(13)} ${fieldValue(state(), field)}`}
                 </text>
               )}
             </For>
@@ -245,30 +244,40 @@ export function openAgentForm(options: AgentFormOptions): void {
         </api.ui.Dialog>
       );
     };
-    dialog.replace(() => <Form />);
+    try {
+      dialog.replace(() => <Form />);
+    } catch {
+      // Custom dialog JSX is not supported by this host; use the hub.
+      dialog.clear();
+      showHub();
+    }
   };
 
   const showHub = () => {
     const snapshot = state();
-    const options: any[] = FORM_FIELDS.map((field) => ({
+    const rows: any[] = FORM_FIELDS.map((field) => ({
       title: FIELD_LABELS[field],
       value: field,
       description: fieldValue(snapshot, field),
     }));
-    options.push({ title: "Save", value: "__save__", description: "" });
-    options.push({ title: "Cancel", value: "__cancel__", description: "" });
-    dialog.replace(() => (
-      <api.ui.DialogSelect
-        title="Subagent"
-        placeholder="Search"
-        options={options}
-        onSelect={(opt: any) => {
-          if (opt?.value === "__cancel__") return void cancel();
-          if (opt?.value === "__save__") return void save();
-          return void editField(opt?.value as FormField);
-        }}
-      />
-    ));
+    rows.push({ title: "Save", value: "__save__", description: "" });
+    rows.push({ title: "Cancel", value: "__cancel__", description: "" });
+    try {
+      dialog.replace(() => (
+        <api.ui.DialogSelect
+          title="Subagent"
+          placeholder="Search"
+          options={rows}
+          onSelect={(opt: any) => {
+            if (opt?.value === "__cancel__") return void cancel();
+            if (opt?.value === "__save__") return void save();
+            return void editField(opt?.value as FormField);
+          }}
+        />
+      ));
+    } catch {
+      options.onCancel();
+    }
   };
 
   show();

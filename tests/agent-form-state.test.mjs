@@ -60,6 +60,12 @@ test("role accepts known roles only", () => {
   assert.equal(s.draft.role, "debug");
 });
 
+test("setFieldValue ignores fields with dedicated transitions", () => {
+  const s = createFormState();
+  assert.equal(setFieldValue(s, "enabled", "off").draft.enabled, true);
+  assert.equal(setFieldValue(s, "model", "p/m").draft.model, s.draft.model);
+});
+
 test("toggle and model updates mark dirty and endEdit clears editing", () => {
   let s = createFormState();
   s = beginEdit(s);

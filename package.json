@@ -40,6 +40,7 @@
     "tui.tsx",
     "tui.ts",
     "assets",
+    "screenshots",
     "src",
     "dist",
     "installer",

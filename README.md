@@ -30,6 +30,16 @@
 - **Persistent config** — Agents and routing are stored in `.opencode/subagents.json`.
 - **Desktop + TUI** — Desktop manager via the **Subagents** pill / `/subagents`, plus TUI commands for V1.
 
+## Screenshots
+
+| Manager | Add subagent — identity |
+|---|---|
+| ![Subagents manager: routing, team style and recent runs](screenshots/screenshot-01-manager.png) | ![Add subagent: name, description, role and rules](screenshots/screenshot-02-add-subagent-identity.png) |
+
+| Model picker | Capabilities |
+|---|---|
+| ![Add subagent: searchable model picker with the user's configured models](screenshots/screenshot-03-add-subagent-model.png) | ![Add subagent: per-agent skills, MCP servers and plugins](screenshots/screenshot-04-add-subagent-capabilities.png) |
+
 ## Compatibility
 
 | OpenCode | Config key | Plugin entry |

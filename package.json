@@ -4,6 +4,9 @@
   "description": "Manage model-assigned subagents and route delegated tasks from the OpenCode TUI.",
   "type": "module",
   "license": "BSD-3-Clause",
+  "engines": {
+    "node": ">=20"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ayzlol/subagents-opencode.git"
@@ -36,6 +39,7 @@
     "index.ts",
     "tui.tsx",
     "tui.ts",
+    "assets",
     "src",
     "dist",
     "installer",

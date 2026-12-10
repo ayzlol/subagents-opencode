@@ -105,6 +105,8 @@ The package is not published to npm yet. Once published, install with:
 npm install opencode-subagents
 ```
 
+The package ships TypeScript sources and runs inside OpenCode (Bun). Importing it from plain Node.js is not supported.
+
 ### Manual local setup
 
 **V1 (`opencode.json` / `opencode.jsonc`):**

@@ -17,7 +17,6 @@ export function makeAgent(id, overrides = {}) {
     enabled: overrides.enabled ?? true,
     model: "model" in overrides ? overrides.model : { providerID: "opencode", modelID: `model-${id}` },
     instructions: overrides.instructions ?? "",
-    keywords: overrides.keywords ?? [],
     capabilities: overrides.capabilities ?? { deniedSkills: [], deniedMcp: [], deniedPlugins: [] },
     createdAt: overrides.createdAt ?? "2026-01-01T00:00:00.000Z",
     updatedAt: overrides.updatedAt ?? "2026-01-01T00:00:00.000Z",

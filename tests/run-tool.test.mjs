@@ -24,6 +24,21 @@ test("resolveRunRequest preserves duplicate assignments as separate entries", ()
   ]);
 });
 
+test("assignments override agents for the same subagent", () => {
+  const config = makeConfig([makeAgent("coder")]);
+  const resolved = resolveRunRequest(
+    config,
+    {
+      task: "shared",
+      agents: ["coder"],
+      assignments: [{ agent: "Coder", task: "own subtask" }],
+    },
+    { autoWhenUnset: false },
+  );
+  assert.equal(resolved.ok, true);
+  assert.deepEqual(resolved.value.entries, [{ agentID: "coder", task: "own subtask" }]);
+});
+
 test("resolveRunRequest rejects more than 16 entries", () => {
   const agents = Array.from({ length: 17 }, (_, i) => makeAgent(`a${i}`));
   const config = makeConfig(agents);

@@ -199,20 +199,6 @@ async function promptText(
   }
 }
 
-async function promptKeywords(context: MenuContext, current: string[]): Promise<string[] | undefined> {
-  const value = await context.ui.dialog.prompt({
-    title: "Keywords",
-    description: "Comma-separated keywords used for routing suggestions.",
-    placeholder: "research, docs, compare",
-    value: current.join(", "),
-  });
-  if (value === undefined) return undefined;
-  return value
-    .split(",")
-    .map((part) => part.trim().toLowerCase())
-    .filter((part) => part.length > 0);
-}
-
 async function pickRole(context: MenuContext, current?: Role): Promise<Role | undefined> {
   const selected = await context.ui.dialog.select<Role>({
     title: "Select role",
@@ -258,7 +244,6 @@ async function editAgent(context: MenuContext, deps: MenuDeps, agentID: string):
         { title: "Edit model", value: "model", description: modelLabel(agent.model) },
         { title: "Edit role", value: "role", description: agent.role },
         { title: "Edit instructions", value: "instructions", description: truncate(agent.instructions || "No instructions", 60) },
-        { title: "Edit keywords", value: "keywords", description: agent.keywords.join(", ") || "No keywords" },
         { title: "Edit description", value: "description", description: truncate(agent.description, 60) },
         { title: "Rename", value: "rename", description: agent.name },
         { title: agent.enabled ? "Disable" : "Enable", value: "toggle", description: agent.enabled ? "Stop using this subagent" : "Allow this subagent to run" },
@@ -281,12 +266,12 @@ async function editAgent(context: MenuContext, deps: MenuDeps, agentID: string):
       const preset = ROLE_PRESETS[role];
       const shouldApplyPreset = await context.ui.dialog.confirm({
         title: "Apply role preset",
-        message: "Replace description, instructions, and keywords with the selected role preset?",
+        message: "Replace description and instructions with the selected role preset?",
         label: { confirm: "Apply preset", cancel: "Keep current" },
       });
       if (shouldApplyPreset === undefined) continue;
       const next: SubagentConfig = shouldApplyPreset
-        ? { ...agent, role, description: preset.description, instructions: preset.instructions, keywords: [...preset.keywords] }
+        ? { ...agent, role, description: preset.description, instructions: preset.instructions }
         : { ...agent, role };
       await saveAgent(context, deps, next, "Subagent role updated.");
       continue;
@@ -295,20 +280,13 @@ async function editAgent(context: MenuContext, deps: MenuDeps, agentID: string):
     if (action === "instructions") {
       const value = await promptText(context, {
         title: "Instructions",
-        description: "Extra instructions appended to this subagent's system prompt.",
+        description: "Mandatory rules for this subagent (its system prompt).",
         placeholder: "Leave blank for no extra instructions",
         value: agent.instructions,
         required: false,
       });
       if (value === undefined) continue;
       await saveAgent(context, deps, { ...agent, instructions: value }, "Subagent instructions updated.");
-      continue;
-    }
-
-    if (action === "keywords") {
-      const keywords = await promptKeywords(context, agent.keywords);
-      if (keywords === undefined) continue;
-      await saveAgent(context, deps, { ...agent, keywords }, "Subagent keywords updated.");
       continue;
     }
 
@@ -425,14 +403,11 @@ export async function createAgentFlow(context: MenuContext, deps: MenuDeps): Pro
 
   const instructions = await promptText(context, {
     title: "Instructions",
-    description: "Extra instructions appended to this subagent's system prompt.",
+    description: "Mandatory instructions for this subagent. They take precedence over the task.",
     value: preset.instructions,
     required: false,
   });
   if (instructions === undefined) return;
-
-  const keywords = await promptKeywords(context, preset.keywords);
-  if (keywords === undefined) return;
 
   const id = uniqueAgentID(slugify(name), config);
   const now = new Date().toISOString();
@@ -444,7 +419,6 @@ export async function createAgentFlow(context: MenuContext, deps: MenuDeps): Pro
     enabled: true,
     model,
     instructions,
-    keywords,
     capabilities: { deniedSkills: [], deniedMcp: [], deniedPlugins: [] },
     createdAt: now,
     updatedAt: now,

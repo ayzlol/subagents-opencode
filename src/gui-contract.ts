@@ -10,6 +10,7 @@ export const SUBAGENTS_RPC = {
   methods: {
     configGet: {},
     configReload: {},
+    catalogGet: {},
     agentSave: {},
     agentDelete: {},
     agentToggle: {},

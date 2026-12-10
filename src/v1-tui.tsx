@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
-import { ConfigStore } from "./config/store.js"
-import { createAgent, createEmptyConfig } from "./config/defaults.js"
+import { ConfigStore, defaultGlobalConfigPath } from "./config/store.js"
+import { createEmptyConfig } from "./config/defaults.js"
 import { mergeAgent, parseAgent, parseConfig } from "./config/validate.js"
 import { agentIDFor, modelLabel, type RunRecord, type SubagentConfig, type SubagentsConfig } from "./config/types.js"
 import { suggestRoute } from "./core/router.js"
@@ -19,7 +19,7 @@ function fmtRun(r: RunRecord) {
 
 async function tui(api: any, _options: any, _meta: any) {
   const directory = api?.state?.path?.directory ?? api?.directory ?? process.cwd()
-  const store = new ConfigStore(directory, undefined)
+  const store = new ConfigStore(directory, undefined, { globalPath: defaultGlobalConfigPath() })
   let config: SubagentsConfig = createEmptyConfig()
   let configExists = false
   let runs: RunRecord[] = []

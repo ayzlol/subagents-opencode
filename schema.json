@@ -78,7 +78,7 @@
     },
     "subagent": {
       "type": "object",
-      "required": ["id", "name", "role", "enabled", "model", "instructions", "keywords"],
+      "required": ["id", "name", "role", "enabled", "model", "instructions"],
       "additionalProperties": false,
       "properties": {
         "id": {
@@ -96,7 +96,12 @@
           "oneOf": [{ "$ref": "#/definitions/modelRef" }, { "type": "null" }]
         },
         "instructions": { "type": "string" },
-        "keywords": { "type": "array", "items": { "type": "string" } },
+        "keywords": {
+          "type": "array",
+          "items": { "type": "string" },
+          "deprecated": true,
+          "description": "Deprecated. Keywords no longer affect routing; the field is ignored and removed on the next save."
+        },
         "capabilities": {
           "type": "object",
           "additionalProperties": false,

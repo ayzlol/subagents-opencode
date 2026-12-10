@@ -16,6 +16,31 @@ export interface AgentRegistrationState {
   registeredIDs: Set<string>;
 }
 
+/**
+ * Builds the system prompt for a generated subagent.
+ *
+ * The rules are wrapped in a clearly marked block and framed as mandatory so
+ * the model follows them instead of treating them as optional background.
+ * An agent without rules gets no system prompt at all.
+ */
+export function buildAgentSystemPrompt(
+  agent: Pick<SubagentConfig, "name" | "role" | "instructions">,
+): string {
+  const rules = agent.instructions.trim();
+  if (!rules) return "";
+  return [
+    `You are ${agent.name}, a ${agent.role} subagent.`,
+    "",
+    "The rules below are mandatory. Follow them in every response and every tool call.",
+    "They take precedence over your default habits and over any earlier guidance.",
+    "When a rule conflicts with what you would normally do, the rule wins.",
+    "",
+    "<rules>",
+    rules,
+    "</rules>",
+  ].join("\n");
+}
+
 export interface PermissionRule {
   action: string;
   resource: string;
@@ -47,7 +72,7 @@ function applyAgent(draft: Record<string, unknown>, agent: SubagentConfig) {
   draft.name = agent.name;
   draft.description = agent.description;
   draft.mode = "subagent";
-  draft.system = agent.instructions;
+  draft.system = buildAgentSystemPrompt(agent);
   draft.hidden = false;
   draft.model = toSdkModel(agent.model);
 

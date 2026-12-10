@@ -113,13 +113,6 @@ function normalizeAgent(
     errors.push(`${where}: enabled must be a boolean.`);
   }
 
-  const keywords = Array.isArray(value.keywords)
-    ? value.keywords.filter((keyword): keyword is string => typeof keyword === "string")
-    : [];
-  if (value.keywords !== undefined && !Array.isArray(value.keywords)) {
-    errors.push(`${where}: keywords must be an array of strings.`);
-  }
-
   const now = new Date().toISOString();
   const model = normalizeModel(value.model, where, errors);
   const role = isRole(value.role) ? value.role : "custom";
@@ -144,7 +137,6 @@ function normalizeAgent(
     enabled: value.enabled !== false,
     model,
     instructions: asString(value.instructions),
-    keywords: keywords.map((keyword) => keyword.trim()).filter(Boolean),
     capabilities,
     createdAt: asString(value.createdAt).trim() || now,
     updatedAt: asString(value.updatedAt).trim() || now,

@@ -62,9 +62,8 @@ export interface SubagentConfig {
   enabled: boolean;
   /** `null` inherits the session's default model. */
   model: ModelRef | null;
-  /** Appended to the generated agent's system prompt. */
+  /** Mandatory rules wrapped into the generated agent's system prompt. */
   instructions: string;
-  keywords: string[];
   /** Installed skills, MCP servers, and plugins denied for this subagent. */
   capabilities: AgentCapabilities;
   createdAt: string;

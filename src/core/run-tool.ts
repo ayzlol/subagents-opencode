@@ -109,8 +109,21 @@ export function resolveRunRequest(
   }
 
   const mode = input.mode === "manual" || input.mode === "auto" ? input.mode : undefined;
+  const agentIDs = asRunAgentIDs(input.agents);
+  // An assignment is the more specific instruction: when both `agents` and
+  // `assignments` name the same agent, run it once with the assignment task.
+  const assignedIDs = new Set(
+    assignments
+      .map((assignment) => resolveAgent(config, assignment.agent)?.id)
+      .filter((id): id is string => Boolean(id)),
+  );
   const rawEntries: { agent: string; task?: string }[] = [
-    ...asRunAgentIDs(input.agents).map((agent) => ({ agent })),
+    ...agentIDs
+      .filter((agent) => {
+        const resolved = resolveAgent(config, agent);
+        return !resolved || !assignedIDs.has(resolved.id);
+      })
+      .map((agent) => ({ agent })),
     ...assignments.map((assignment) => ({ agent: assignment.agent, task: assignment.task })),
   ];
 

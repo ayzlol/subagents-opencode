@@ -1,7 +1,8 @@
-import { ConfigStore } from "./config/store.js"
+import { ConfigStore, defaultGlobalConfigPath } from "./config/store.js"
 import { createEmptyConfig } from "./config/defaults.js"
 import { ConfigError, mergeAgent, parseAgent, parseConfig } from "./config/validate.js"
 import { agentIDFor, type SubagentsConfig, type RunRecord } from "./config/types.js"
+import { buildAgentSystemPrompt } from "./core/agents.js"
 import { resolveRunRequest } from "./core/run-tool.js"
 import { Runner } from "./core/runner.js"
 import { createV1Host } from "./v1-host.js"
@@ -34,7 +35,7 @@ function injectAgents(config: SubagentsConfig, target: Any) {
       name: agent.name,
       description: agent.description,
       mode: "subagent",
-      prompt: agent.instructions,
+      prompt: buildAgentSystemPrompt(agent),
       model: agent.model ? `${agent.model.providerID}/${agent.model.modelID}` : prev.model,
       ...(agent.model?.variant ? { variant: agent.model.variant } : {}),
       ...(deniedSkills.length > 0
@@ -55,7 +56,7 @@ function injectAgents(config: SubagentsConfig, target: Any) {
 async function server(input: any, options?: Record<string, unknown>): Promise<any> {
   const directory = input.directory ?? input.worktree ?? process.cwd()
   const configPath = typeof options?.configPath === "string" ? options.configPath : undefined
-  const store = new ConfigStore(directory, configPath)
+  const store = new ConfigStore(directory, configPath, { globalPath: configPath ? null : defaultGlobalConfigPath() })
   let currentConfig: SubagentsConfig = createEmptyConfig()
   let configExists = false
   let configError: string | undefined

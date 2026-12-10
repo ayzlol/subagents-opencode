@@ -144,6 +144,38 @@ test("run timeout interrupts a hung session and fails with kind timeout", async 
   await runner.dispose();
 });
 
+test("a run without a task is skipped instead of crashing", () => {
+  const fake = makeHost();
+  const runner = makeRunner(makeConfig([makeAgent("coder")]), fake);
+  assert.doesNotThrow(() => {
+    const runs = runner.start({ agentIDs: ["coder"] });
+    assert.equal(runs.length, 0);
+  });
+  return runner.dispose();
+});
+
+test("timeout stays a timeout even when the host reports interrupted", async () => {
+  const fake = makeHost();
+  fake.host.getSession = async () => {
+    await tick(150);
+    return { outcome: "interrupted", error: "interrupted" };
+  };
+  const runner = makeRunner(makeConfig([makeAgent("coder")], { runTimeoutMs: 50 }), fake);
+  const [run] = runner.start({ task: "hang", agentIDs: ["coder"], parentSessionID: "ses_parent" });
+  await tick(20);
+  fake.releaseAll();
+  let record;
+  for (let i = 0; i < 30; i += 1) {
+    await tick(50);
+    record = runner.list().find((r) => r.runID === run.runID);
+    if (record.state === "failed") break;
+  }
+  assert.equal(record.state, "failed");
+  assert.equal(record.failureKind, "timeout");
+  assert.match(record.error, /Timed out/);
+  await runner.dispose();
+});
+
 test("transient failure retries once when retryTransient is enabled", async () => {
   const fake = makeHost({ failPromptTimes: 1, failureMessage: "429 rate limit quota exceeded" });
   const runner = makeRunner(makeConfig([makeAgent("coder")], { retryTransient: true }), fake);

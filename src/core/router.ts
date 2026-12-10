@@ -21,7 +21,7 @@ interface GenerateTextContext {
 function tokenize(value: string): string[] {
   return value
     .toLowerCase()
-    .split(/[^a-z0-9]+/g)
+    .split(/[^\p{L}\p{N}]+/gu)
     .map((token) => token.trim())
     .filter((token) => token.length > 1);
 }
@@ -60,15 +60,6 @@ export function suggestRoute(config: SubagentsConfig, task: string): RouteSugges
       if (includesRole(taskLower, agent.role)) {
         score += 3;
         reasons.push(`role match: ${agent.role}`);
-      }
-
-      const keywordHits = agent.keywords.filter((keyword) => {
-        const normalized = keyword.trim().toLowerCase();
-        return normalized.length > 0 && taskLower.includes(normalized);
-      });
-      if (keywordHits.length > 0) {
-        score += keywordHits.length * 2;
-        reasons.push(`keyword hits: ${keywordHits.join(", ")}`);
       }
 
       const haystack = new Set(tokenize(`${agent.name} ${agent.description}`));
@@ -118,7 +109,7 @@ export async function suggestRouteWithOptionalLLM(
 
   const top = heuristic.candidates[0];
   const second = heuristic.candidates[1];
-  if (!top || !second) return heuristic;
+  if (!top || top.score <= 0 || !second) return heuristic;
   if (top.score - second.score > 1) return heuristic;
 
   try {

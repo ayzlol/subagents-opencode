@@ -80,11 +80,12 @@ function errorFromEvent(value: unknown, depth = 0): string | undefined {
   return undefined;
 }
 
-function classifyFailure(message: string | undefined): "rate_limit" | "model_unavailable" | "model_not_found" | "other" | undefined {
+function classifyFailure(message: string | undefined): "rate_limit" | "model_unavailable" | "model_not_found" | "timeout" | "other" | undefined {
   if (!message) return undefined;
   const m = message.toLowerCase();
+  if (m.includes("timed out") || m.includes("timeout")) return "timeout";
   if (m.includes("rate limit") || m.includes("usage limit") || m.includes("quota") || m.includes("too many requests") || m.includes("429")) return "rate_limit";
-  if (m.includes("model not found") || m.includes("provider model not found") || m.includes("not found") && m.includes("model")) return "model_not_found";
+  if (m.includes("model not found") || m.includes("provider model not found") || (m.includes("not found") && m.includes("model"))) return "model_not_found";
   if (m.includes("model unavailable") || m.includes("no longer available") || m.includes("unavailable") || m.includes("404")) return "model_unavailable";
   return "other";
 }
@@ -143,9 +144,11 @@ export class Runner {
     const config = this.getConfig();
     const created: RunRecord[] = [];
 
-    const requested: { agentID: string; task: string }[] = input.entries && input.entries.length > 0
+    const requested: { agentID: string; task: string }[] = (input.entries && input.entries.length > 0
       ? input.entries.map((entry) => ({ agentID: entry.agentID, task: entry.task?.trim() || input.tasks?.[entry.agentID]?.trim() || input.task }))
-      : input.agentIDs.map((agentID) => ({ agentID, task: input.tasks?.[agentID]?.trim() || input.task }));
+      : input.agentIDs.map((agentID) => ({ agentID, task: input.tasks?.[agentID]?.trim() || input.task })))
+      .map((item) => ({ agentID: item.agentID, task: (item.task ?? "").trim() }))
+      .filter((item) => item.task.length > 0);
 
     const groupID = requested.length > 1 ? `grp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}` : undefined;
     const counts = new Map<string, number>();
@@ -154,7 +157,6 @@ export class Runner {
     for (const item of requested) {
       const agent = config.agents.find((entry) => entry.id === item.agentID);
       if (!agent || !agent.enabled) continue;
-      if (!item.task.trim()) continue;
 
       const runID = `run_${Date.now().toString(36)}_${++this.counter}`;
       const record: RunRecord = {
@@ -409,7 +411,12 @@ export class Runner {
           if (sid) void this.host.interruptSession({ sessionID: sid }).catch(() => undefined);
         }, timeoutMs);
       }
-      const failTimedOut = () => {
+      const failTimedOut = async () => {
+        const sid = record.sessionID;
+        if (reuseEnabled) {
+          this.evictReuse(scope, sid);
+          if (sid) await this.safeRemoveSession(sid);
+        }
         this.setState(entry, "failed", {
           error: `Timed out after ${Math.round(timeoutMs / 1000)}s.`,
           failureKind: "timeout",
@@ -522,16 +529,23 @@ export class Runner {
       const infoModel = normalizeActualModel(info?.model ?? infoRaw);
       if (infoModel) record.actualModel = infoModel;
       if (info?.outcome === "failed") {
+        if (entry.timedOut) {
+          await failTimedOut();
+          return;
+        }
         if (reuseEnabled) {
           this.evictReuse(scope, sessionID);
           if (sessionID) await this.safeRemoveSession(sessionID);
         }
         const detail = errorFromEvent(info?.error) ?? errorFromEvent(info) ?? "Subagent run failed.";
-        if (entry.timedOut) failTimedOut();
-        else await this.finalizeFromContext(entry, "failed", detail);
+        await this.finalizeFromContext(entry, "failed", detail);
         return;
       }
       if (info?.outcome === "interrupted") {
+        if (entry.timedOut) {
+          await failTimedOut();
+          return;
+        }
         if (reuseEnabled) {
           this.evictReuse(scope, sessionID);
           if (sessionID) await this.safeRemoveSession(sessionID);
@@ -729,7 +743,9 @@ export class Runner {
       }
 
       if (event.type === "session.execution.failed") {
-        const message = errorFromEvent(event.data?.error) ?? "Subagent run failed.";
+        const message = entry.timedOut
+          ? `Timed out after ${Math.round((this.getConfig().routing.runTimeoutMs ?? 0) / 1000)}s.`
+          : errorFromEvent(event.data?.error) ?? "Subagent run failed.";
         await this.finalizeFromContext(entry, "failed", message);
         await this.afterTerminal(entry);
         return;
@@ -740,7 +756,10 @@ export class Runner {
           await this.afterTerminal(entry);
           return;
         }
-        await this.finalizeFromContext(entry, "failed", "Subagent run was interrupted.");
+        const message = entry.timedOut
+          ? `Timed out after ${Math.round((this.getConfig().routing.runTimeoutMs ?? 0) / 1000)}s.`
+          : "Subagent run was interrupted.";
+        await this.finalizeFromContext(entry, "failed", message);
         await this.afterTerminal(entry);
       }
     } catch {

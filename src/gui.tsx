@@ -67,6 +67,10 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
   const [runs, setRuns] = createSignal<Any[]>([])
   const [error, setError] = createSignal("")
   const [configPath, setConfigPath] = createSignal("")
+  const [configScopes, setConfigScopes] = createSignal<Record<string, string>>({})
+  const [configSources, setConfigSources] = createSignal<Any | undefined>(undefined)
+  const [configWarnings, setConfigWarnings] = createSignal<string[]>([])
+  const [configOverrides, setConfigOverrides] = createSignal<string[]>([])
   const [models, setModels] = createSignal<Any[]>([])
   let rootEl: any
 
@@ -106,6 +110,10 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
       if (typeof nextConfig?.path === "string" && nextConfig.path !== configPath()) {
         setConfigPath(nextConfig.path)
       }
+      setConfigScopes(nextConfig?.scopes && typeof nextConfig.scopes === "object" ? nextConfig.scopes : {})
+      setConfigSources(nextConfig?.sources)
+      setConfigWarnings(Array.isArray(nextConfig?.warnings) ? nextConfig.warnings.map(String) : [])
+      setConfigOverrides(Array.isArray(nextConfig?.overrides) ? nextConfig.overrides.map(String) : [])
       const nextError = nextConfig?.error ?? ""
       if (nextError !== error()) setError(nextError)
       if (nextRuns?.runs) {
@@ -144,6 +152,18 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
   const lastModelFailure = (agentID: string) => {
     const list = runs().filter((r) => r.agentID === agentID && r.state === "failed" && (r.failureKind === "rate_limit" || r.failureKind === "model_unavailable" || r.failureKind === "model_not_found"))
     return list[list.length - 1] ?? null
+  }
+  const sharedSource = () => {
+    const sources = configSources()
+    return sources?.global?.exists ? sources.global : null
+  }
+  const agentScope = (agent: Any) => (configScopes()[String(agent?.id ?? "")] === "global" ? "global" : "project")
+  const agentOverride = (agent: Any) => configOverrides().includes(String(agent?.id ?? ""))
+  const modelListReady = () => models().length > 0
+  const modelAvailable = (agent: Any) => {
+    const model = agent?.model
+    if (!model || !model.providerID || !model.modelID || !modelListReady()) return true
+    return models().some((entry: Any) => entry.providerID === model.providerID && entry.modelID === model.modelID)
   }
   const switchAgentModel = async (agent: Any, model: Any) => {
     try {
@@ -190,9 +210,12 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
   }
 
   const deleteAgent = async (agent: Any) => {
+    const shared = agentScope(agent) === "global"
     const confirmed = await ctx.dialogs.confirm({
-      title: "Delete subagent",
-      description: `Delete "${agent.name}"? This cannot be undone.`,
+      title: shared ? "Delete shared subagent" : "Delete subagent",
+      description: shared
+        ? `"${agent.name}" is defined in the shared config and is used by every project. Delete it there? This cannot be undone.`
+        : `Delete "${agent.name}"? This cannot be undone.`,
       confirm: "Delete",
       danger: true,
     })
@@ -457,6 +480,16 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
             <span style={{ ...labelStyle, "font-family": "ui-monospace, monospace", "word-break": "break-all" }}>Config: {configPath()}</span>
             <ctx.ui.Button size="small" onClick={() => void copyText(configPath())}>Copy path</ctx.ui.Button>
           </div>
+          <Show when={sharedSource()}>
+            <div style={{ ...labelStyle, "font-family": "ui-monospace, monospace", "word-break": "break-all", "padding-bottom": "6px" }}>
+              Shared: {String(sharedSource()?.path ?? "")} · {Number(sharedSource()?.agents ?? 0)} shared agent(s). Project config overrides shared on conflicts.
+            </div>
+          </Show>
+          <Show when={configWarnings().length > 0}>
+            <div style={{ "font-size": "12px", color: "var(--warning, #d69b45)", "padding-bottom": "6px" }}>
+              Config warning: {configWarnings().join(" · ")}
+            </div>
+          </Show>
         </Show>
 
         <div style={{ display: "flex", "align-items": "center", gap: "10px", "flex-wrap": "wrap", padding: "4px 0 12px 0" }}>
@@ -546,6 +579,14 @@ function Manager(props: { ctx: Context; dialog: DialogHandle }) {
                         <span style={{ ...badgeStyle, ...(agent.enabled ? stateColors("completed") : stateColors("failed")) }}>
                           {agent.enabled ? "Enabled" : "Off"}
                         </span>
+                        <Show when={configSources()?.global?.exists}>
+                          <span style={badgeStyle}>
+                            {agentScope(agent) === "global" ? "Shared" : agentOverride(agent) ? "Project override" : "Project"}
+                          </span>
+                        </Show>
+                        <Show when={!modelAvailable(agent)}>
+                          <span style={{ ...badgeStyle, ...stateColors("failed") }}>Model not found</span>
+                        </Show>
                       </div>
                       <div style={{ "font-size": "12px", "margin-top": "4px" }}>
                         <span style={{ opacity: 0.62 }}>Model: </span>
@@ -786,7 +827,6 @@ function AgentForm(props: {
   const [modelID, setModelID] = createSignal(String(existing?.model?.modelID ?? ""))
   const [variant, setVariant] = createSignal(String(existing?.model?.variant ?? ""))
   const [instructions, setInstructions] = createSignal(String(existing?.instructions ?? ""))
-  const [keywords, setKeywords] = createSignal<string>((Array.isArray(existing?.keywords) ? existing.keywords : []).join(", "))
   const [saving, setSaving] = createSignal(false)
   const [error, setError] = createSignal("")
   const [models, setModels] = createSignal<Any[]>([])
@@ -805,7 +845,6 @@ function AgentForm(props: {
     description: description(),
     role: role(),
     instructions: instructions(),
-    keywords: keywords(),
     providerID: providerID(),
     modelID: modelID(),
     variant: variant(),
@@ -819,7 +858,6 @@ function AgentForm(props: {
       description: description(),
       role: role(),
       instructions: instructions(),
-      keywords: keywords(),
       providerID: providerID(),
       modelID: modelID(),
       variant: variant(),
@@ -893,7 +931,8 @@ function AgentForm(props: {
         await loadModels()
       }
       if (result?.error) setCatalogError(String(result.error))
-    } catch {
+    } catch (e) {
+      setCatalogError(message(e))
       await loadModels()
     }
   }
@@ -918,20 +957,19 @@ function AgentForm(props: {
   const applyPreset = async () => {
     const preset = ROLE_PRESETS[role() as keyof typeof ROLE_PRESETS]
     if (!preset) return
-    const hasContent = description().trim() !== "" || instructions().trim() !== "" || keywords().trim() !== ""
+    const hasContent = description().trim() !== "" || instructions().trim() !== ""
     const differs =
-      description() !== preset.description || instructions() !== preset.instructions || keywords() !== preset.keywords.join(", ")
+      description() !== preset.description || instructions() !== preset.instructions
     if (hasContent && differs) {
       const confirmed = await ctx.dialogs.confirm({
         title: "Apply role preset?",
-        description: "This replaces the current description, rules, and keywords with the role preset.",
+        description: "This replaces the current description and rules with the role preset.",
         confirm: "Apply preset",
       })
       if (!confirmed) return
     }
     setDescription(preset.description)
     setInstructions(preset.instructions)
-    setKeywords(preset.keywords.join(", "))
   }
 
   const toggleDenied = (setter: (value: string[]) => void, current: () => string[], key: string, allowed: boolean) => {
@@ -1019,10 +1057,6 @@ function AgentForm(props: {
       enabled: existing?.enabled ?? true,
       model,
       instructions: instructions(),
-      keywords: keywords()
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean),
       capabilities: {
         deniedSkills: [...deniedSkills()],
         deniedMcp: [...deniedMcp()],
@@ -1147,8 +1181,11 @@ function AgentForm(props: {
               Apply role preset
             </ctx.ui.Button>
           </div>
+          <div style={{ ...labelStyle, "margin-top": "6px" }}>
+            Role selects a preset and acts as a routing hint. The model follows the rules below.
+          </div>
           <label style={{ display: "flex", "flex-direction": "column", gap: "4px", "font-size": "13px", "margin-top": "10px" }}>
-            <span style={{ opacity: 0.75 }}>Rules / instructions for this subagent (system prompt)</span>
+            <span style={{ opacity: 0.75 }}>Rules — mandatory instructions for this subagent (system prompt)</span>
             <textarea
               value={instructions()}
               onInput={(event) => setInstructions(event.currentTarget.value)}
@@ -1165,15 +1202,6 @@ function AgentForm(props: {
               }}
             />
           </label>
-          <div style={{ "margin-top": "10px" }}>
-            <div style={{ ...labelStyle, "font-weight": 600, "margin-bottom": "4px" }}>Keywords (routing hints)</div>
-            <ctx.ui.TextInput
-              label="Keywords (routing hints)"
-              placeholder="comma separated, e.g. debug, error, stacktrace"
-              value={keywords()}
-              onInput={setKeywords}
-            />
-          </div>
         </div>
 
         <div>

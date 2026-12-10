@@ -1,5 +1,5 @@
 import { Plugin } from "@opencode/plugin";
-import { ConfigStore } from "./config/store.js";
+import { ConfigStore, defaultGlobalConfigPath } from "./config/store.js";
 import { createEmptyConfig } from "./config/defaults.js";
 import { ConfigError, mergeAgent, parseAgent, parseConfig } from "./config/validate.js";
 import { type SubagentConfig, type SubagentsConfig } from "./config/types.js";
@@ -64,7 +64,9 @@ export default Plugin.define({
   id: "opencode-subagents",
   async setup(ctx) {
     const configPath = typeof ctx.options.configPath === "string" ? ctx.options.configPath : undefined;
-    const store = new ConfigStore(ctx.location.directory, configPath);
+    const store = new ConfigStore(ctx.location.directory, configPath ?? undefined, {
+      globalPath: configPath ? null : defaultGlobalConfigPath(),
+    });
 
     let currentConfig: SubagentsConfig = createEmptyConfig();
     let configExists = false;
@@ -107,6 +109,21 @@ export default Plugin.define({
       currentConfig = config;
       configExists = exists;
       configError = undefined;
+    };
+
+    const configSnapshot = () => {
+      const warnings = store.configWarnings;
+      const overrides = store.configOverrides;
+      return {
+        config: currentConfig,
+        path: store.path,
+        exists: configExists,
+        scopes: store.configScopes,
+        ...(overrides.length > 0 ? { overrides } : {}),
+        sources: store.configSources,
+        ...(warnings.length > 0 ? { warnings } : {}),
+        ...(configError ? { error: configError, errors: [configError] } : {}),
+      };
     };
 
     try {
@@ -156,13 +173,7 @@ export default Plugin.define({
 
     const rpc = await ctx.rpc.register(Subagents, {
       async configGet() {
-        return {
-          ok: true,
-          config: currentConfig,
-          path: store.path,
-          exists: configExists,
-          ...(configError ? { error: configError, errors: [configError] } : {}),
-        };
+        return { ok: true, ...configSnapshot() };
       },
 
       async configReload() {
@@ -172,11 +183,11 @@ export default Plugin.define({
           await applyCurrentAgents();
           runner.kick();
           await emitConfigChanged();
-          return { ok: true, config: currentConfig, path: store.path, exists: configExists };
+          return { ok: true, ...configSnapshot() };
         } catch (error) {
           const payload = configErrorPayload(error);
           configError = payload.error;
-          return { ok: false, ...payload, config: currentConfig, path: store.path, exists: configExists };
+          return { ok: false, ...payload, ...configSnapshot() };
         }
       },
 
@@ -269,11 +280,7 @@ export default Plugin.define({
             return { ok: false, error: `Unknown subagent "${id}".` };
           }
           const cleanup = await runner.removeAgentRuns(id);
-          const next = parseConfig({
-            ...currentConfig,
-            agents: currentConfig.agents.filter((agent) => agent.id !== id),
-          });
-          const saved = await store.save(next);
+          const saved = await store.removeAgent(id);
           setCurrentConfig(saved.config, saved.exists);
           await applyCurrentAgents();
           await emitConfigChanged();
@@ -417,6 +424,10 @@ export default Plugin.define({
     });
 
     rpcEvents = rpc.events;
+
+    for (const warning of store.configWarnings) {
+      await emitNotice("Subagent config warning", warning, "warning");
+    }
 
     if (configError) {
       await emitNotice("Subagent config error", configError, "error");

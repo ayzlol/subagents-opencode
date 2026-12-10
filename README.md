@@ -22,7 +22,7 @@
 
 - **Subagent management** — Create, edit, enable/disable, and delete subagents without leaving chat.
 - **Per-agent models** — Assign any configured provider/model (and variant) to each subagent.
-- **Roles & instructions** — Use built-in roles (`research`, `debug`, `code-review`, `testing`, `custom`) and add custom system instructions.
+- **Roles & instructions** — Use built-in roles (`research`, `debug`, `code-review`, `testing`, `custom`) and add mandatory rules enforced in the subagent's system prompt.
 - **Smart routing** — Route tasks automatically, with confirmation, or pick agents manually.
 - **Parallel runs** — Run one or several subagents on a task and track live status, phase, model, and result summaries.
 - **Team styles** — Choose how the main assistant collaborates with the team: `manager`, `cowork`, `split`, or `off`.
@@ -180,8 +180,8 @@ Example:
         "modelID": "nvidia/nemotron-120b"
       },
       "instructions": "Cite sources. Prefer primary documentation.",
-      "keywords": ["research", "docs", "sources", "compare"],
       "createdAt": "2026-12-03T00:00:00.000Z",
+      "updatedAt": "2026-12-03T00:00:00.000Z"
       "updatedAt": "2026-12-03T00:00:00.000Z"
     }
   ]
@@ -200,6 +200,7 @@ Example:
 | `routing.runTimeoutMs` | Per-run timeout (`0` disables, default 30 min) |
 | `routing.retryTransient` | Retry transient failures once |
 | `agents[].id` | Stable slug; registered as `subagent_<id>` |
+| `agents[].instructions` | Mandatory rules; wrapped in a `<rules>` block in the subagent's system prompt |
 | `agents[].model` | `{ providerID, modelID, variant? }` or `null` for session default |
 | `agents[].capabilities` | Denied skills/MCP/plugins for that subagent |
 
@@ -211,7 +212,7 @@ A JSON Schema is included as [`schema.json`](./schema.json).
 - **`suggest`** — Scores agents and asks for confirmation before dispatch.
 - **`auto`** — Dispatches confident matches automatically; falls back when confidence is low.
 
-Scoring is deterministic and local (role match, keyword hits, name/description overlap). If `routing.routerModel` is set, it is only used to break close ties.
+Scoring is deterministic and local (role match, name/description overlap). If `routing.routerModel` is set, it is only used to break close ties.
 
 ## Team styles
 

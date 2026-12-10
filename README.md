@@ -18,6 +18,8 @@
 
 `opencode-subagents` is an OpenCode plugin that lets you create, manage, and run named subagents with their own models, roles, rules, and capabilities. It works in both OpenCode V1 (1.19.x) and V2 desktop (2.4.x+), with a TUI flow and a desktop manager.
 
+> **Note:** The OpenCode GUI (desktop app) is currently the recommended way to use this plugin. The CLI version is not as polished yet, so please prefer the GUI. I hope you find the plugin useful — if you run into any problems, please [open an issue](https://github.com/ayzlol/subagents-opencode/issues).
+
 ## Features
 
 - **Subagent management** — Create, edit, enable/disable, and delete subagents without leaving chat.
@@ -49,7 +51,7 @@
 | OpenCode | Config key | Plugin entry |
 |---|---|---|
 | **V1 (1.19.x, desktop/CLI)** | `plugin` | `"opencode-subagents"` or an absolute local path |
-| **V2 desktop (2.4.x+)** | `plugin` | `"opencode-subagents"` or `"file:///absolute/path/to/opencode-subagents"` |
+| **V2 desktop (2.4.x+)** | `plugins` | `"opencode-subagents"` or `"file:///absolute/path/to/opencode-subagents"` |
 
 Package exports:
 - `.` — V1 server entry
@@ -105,6 +107,8 @@ The package is not published to npm yet. Once published, install with:
 npm install opencode-subagents
 ```
 
+Then register the package in your OpenCode config: add `"opencode-subagents"` to `plugins` in `opencode.json` (V2), or to `plugin` (V1).
+
 The package ships TypeScript sources and runs inside OpenCode (Bun). Importing it from plain Node.js is not supported.
 
 ### Manual local setup
@@ -123,7 +127,7 @@ The package ships TypeScript sources and runs inside OpenCode (Bun). Importing i
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugin": ["file:///absolute/path/to/opencode-subagents"]
+  "plugins": ["file:///absolute/path/to/opencode-subagents"]
 }
 ```
 

@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/ayzlol/subagents-opencode/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-BSD--3--Clause-blue.svg" /></a>
   <img alt="OpenCode Plugin" src="https://img.shields.io/badge/OpenCode-plugin-111111.svg" />
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.0-2ea44f.svg" />
+  <a href="https://www.npmjs.com/package/opencode-subagents"><img alt="npm version" src="https://img.shields.io/npm/v/opencode-subagents.svg" /></a>
 </p>
 
 ---
@@ -101,11 +101,13 @@ After install, reload/restart OpenCode and run `/subagents`.
 
 ### npm
 
-The package is not published to npm yet. Once published, install with:
+Install from npm:
 
 ```sh
 npm install opencode-subagents
 ```
+
+Package page: [npmjs.com/package/opencode-subagents](https://www.npmjs.com/package/opencode-subagents)
 
 Then register the package in your OpenCode config: add `"opencode-subagents"` to `plugins` in `opencode.json` (V2), or to `plugin` (V1).
 
